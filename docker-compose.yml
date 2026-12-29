@@ -1,7 +1,6 @@
 services:
   db:
     image: mysql:8.0
-    container_name: socialmedia-db
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-s_m}
       MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER in .env}
@@ -27,7 +26,6 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: socialmedia-backend
     depends_on:
       db:
         condition: service_healthy
@@ -60,7 +58,6 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
-    container_name: socialmedia-frontend
     depends_on:
       backend:
         condition: service_healthy

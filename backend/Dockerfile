@@ -13,11 +13,11 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests package
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN addgroup -g 1001 -S appgroup && adduser -u 1001 -S appuser -G appgroup
 
-COPY --from=build --chown=appuser:appgroup /app/target/*.jar app.jar
+COPY --from=build --chown=1001:1001 /app/target/*.jar app.jar
 
-USER appuser
+USER 1001:1001
 
 ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0" \
     SERVER_PORT=8081

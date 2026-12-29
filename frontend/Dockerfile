@@ -17,7 +17,7 @@ FROM nginxinc/nginx-unprivileged:1.27-alpine
 COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder --chown=nginx:nginx /app/dist /usr/share/nginx/html
 
-USER nginx
+USER 101:101
 
 EXPOSE 8080
 

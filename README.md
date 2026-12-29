@@ -2,7 +2,23 @@
 
 A full-stack social media web application combining a **Spring Boot 3.2 (Java 17)** REST API, a **React 18 + Vite 5 + Tailwind CSS** frontend, and **MySQL 8.0**, packaged and automated with **Docker**, **Kubernetes**, **Ansible**, and **GitHub Actions CI/CD**.
 
-> **Status note:** This repository was audited and refactored locally for repository hygiene, security hardening, API consistency, automated testing, containerization, and infrastructure-as-code validation. It is **not publicly deployed**, and no CI status badge is shown until the updated GitHub Actions workflow runs on GitHub.
+> **Status note:** This repository has been audited, refactored, containerized, and verified locally (backend/frontend tests, live Docker Compose runtime + MySQL restart persistence, `kubeconform -strict`, `ansible-playbook --syntax-check`, and live browser screenshots). It is **not publicly deployed**, and no CI status badge is shown until the updated GitHub Actions workflow runs on GitHub.
+
+---
+
+## Screenshots (Live Docker Compose Stack)
+
+| Login | Home Feed (Client-Side Demo Posts) |
+| :---: | :---: |
+| ![Login Page](docs/screenshots/login.png) | ![Home Feed](docs/screenshots/home-feed.png) |
+
+| Direct Messaging (MySQL-Persisted) | Profile |
+| :---: | :---: |
+| ![Messages](docs/screenshots/messages.png) | ![Profile](docs/screenshots/profile.png) |
+
+| OpenAPI 3 / Swagger UI |
+| :---: |
+| ![Swagger UI](docs/screenshots/swagger-ui.png) |
 
 ---
 
@@ -308,7 +324,10 @@ Measured directly during this audit:
 | Frontend Vitest unit/component tests | `npm test` | **6 passed**, 0 failed, 0 skipped (2 test files) |
 | Frontend production build | `npm run build` | **Succeeded** (0 errors/warnings; `dist/assets/index-*.js` 228.78 kB) |
 | Docker Compose validation | `docker compose --env-file .env.example config --quiet` | **Passed** (exit 0) |
+| Docker Compose live runtime & persistence | `docker compose -p verify-social-media up --build -d --wait` | **Passed** — all 3 containers healthy; non-root UIDs verified (`1001:1001` backend, `101:101` frontend); Nginx `/api/` proxy signup & messaging verified; MySQL data persisted after `restart db backend` |
 | Kubernetes Kustomize render | `kubectl kustomize k8s/` | **Passed** (exit 0) |
+| Kubernetes schema validation | `kubeconform -strict -summary` | **Passed** — 8/8 rendered Kustomize resources + 1/1 `secret.example.yaml` valid (0 invalid, 0 errors, 0 skipped) |
+| Ansible syntax validation | `ansible-playbook --syntax-check` (`ansible-core` in `python:3.12-slim`) | **Passed** — `deploy.yaml` and `cleanup.yaml` (exit 0) |
 
 ---
 
@@ -377,9 +396,8 @@ social-media-ci-cd/
 
 ## Known Limitations
 
-- **Runtime verification pending**: Docker Desktop daemon and local Kubernetes (`minikube`) were not running in the audit environment, so container image builds, Compose runtime persistence tests, and Kubernetes pod smoke tests were not executed.
-- **Ansible syntax-check pending locally**: `ansible-playbook` is not installed on the Windows host used for this audit; syntax validation is configured in GitHub Actions (`infra-validate` job).
-- **No screenshots captured**: Live browser screenshots require a running database/app stack or Docker daemon.
+- **Kubernetes live pod smoke test pending**: The existing local `minikube` v1.34.0 profile failed to start in this environment (`K8S_APISERVER_MISSING` after expired kubeadm certificates and unreachable `registry.k8s.io` inside the node container). All manifests passed `kubectl kustomize` and `kubeconform -strict`.
+- **GitHub Actions run pending**: Updated CI/CD workflow has not yet executed on GitHub because commits remain local.
 - **Posts/Likes/Bookmarks/Notifications are client-side**: Implementing persistent backend CRUD for posts/comments/likes would require new entities, migrations, and endpoints.
 - **Database migrations**: Uses `spring.jpa.hibernate.ddl-auto=update`; production systems should adopt Flyway or Liquibase.
 

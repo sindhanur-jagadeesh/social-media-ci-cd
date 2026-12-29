@@ -90,7 +90,15 @@ const ProfilePage = ({
               {currentUser.joinDate && (
                 <div className="flex items-center space-x-1">
                   <Calendar className="w-4 h-4" />
-                  <span>Joined {currentUser.joinDate}</span>
+                  <span>
+                    Joined{' '}
+                    {Number.isNaN(new Date(currentUser.joinDate).getTime())
+                      ? currentUser.joinDate
+                      : new Date(currentUser.joinDate).toLocaleDateString(undefined, {
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                  </span>
                 </div>
               )}
             </div>
