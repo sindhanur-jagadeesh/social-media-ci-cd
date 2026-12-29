@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Mail, Lock, User, Eye, EyeOff, UserPlus } from 'lucide-react';
+import { authAPI } from '../../services/api';
 
 const SignupPage = ({ onSignup, switchToLogin }) => {
   const [formData, setFormData] = useState({
@@ -8,24 +9,22 @@ const SignupPage = ({ onSignup, switchToLogin }) => {
     email: '',
     password: '',
     confirmPassword: '',
-    invitationCode: ''
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [showInviteField, setShowInviteField] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState({});
 
   const handleChange = (e) => {
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value
+      [e.target.name]: e.target.value,
     });
-    // Clear specific error when user starts typing
-    if (errors[e.target.name]) {
+    if (errors[e.target.name] || errors.general) {
       setErrors({
         ...errors,
-        [e.target.name]: ''
+        [e.target.name]: '',
+        general: '',
       });
     }
   };
@@ -39,8 +38,8 @@ const SignupPage = ({ onSignup, switchToLogin }) => {
 
     if (!formData.username.trim()) {
       newErrors.username = 'Username is required';
-    } else if (formData.username.length < 3) {
-      newErrors.username = 'Username must be at least 3 characters';
+    } else if (formData.username.trim().length < 3 || formData.username.trim().length > 20) {
+      newErrors.username = 'Username must be between 3 and 20 characters';
     }
 
     if (!formData.email.trim()) {
@@ -67,7 +66,7 @@ const SignupPage = ({ onSignup, switchToLogin }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
-    
+
     const newErrors = validateForm();
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
@@ -75,32 +74,17 @@ const SignupPage = ({ onSignup, switchToLogin }) => {
       return;
     }
 
-    // Simulate signup (in real app, this would be an API call)
     try {
-      const response = await fetch('http://localhost:8081/api/auth/signup', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          username: formData.username,
-          displayName: formData.displayName,
-          email: formData.email,
-          password: formData.password
-        })
+      const userData = await authAPI.signup({
+        username: formData.username.trim(),
+        displayName: formData.displayName.trim(),
+        email: formData.email.trim(),
+        password: formData.password,
       });
-      
-      if (response.ok) {
-        const userData = await response.json();
-        onSignup(userData);
-      } else {
-        const errorData = await response.json();
-        setErrors({ general: errorData.message || 'Registration failed' });
-      }
-      setIsLoading(false);
+      onSignup(userData);
     } catch (error) {
-      console.error('Signup error:', error);
-      setErrors({ general: 'Network error. Please try again.' });
+      setErrors({ general: error.message || 'Registration failed. Please try again.' });
+    } finally {
       setIsLoading(false);
     }
   };
@@ -118,45 +102,19 @@ const SignupPage = ({ onSignup, switchToLogin }) => {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {errors.general && (
-            <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg text-sm">
+            <div role="alert" className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg text-sm">
               {errors.general}
             </div>
           )}
 
-          {showInviteField && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Invitation Code
-              </label>
-              <div className="relative">
-                <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                <input
-                  type="text"
-                  name="invitationCode"
-                  value={formData.invitationCode}
-                  onChange={handleChange}
-                  className={`w-full pl-10 pr-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.invitationCode ? 'border-red-300' : 'border-gray-300'
-                  }`}
-                  placeholder="Enter invitation code"
-                />
-              </div>
-              {errors.invitationCode && (
-                <p className="text-red-500 text-sm mt-1">{errors.invitationCode}</p>
-              )}
-              <p className="text-xs text-gray-500 mt-1">
-                This is a private application. Valid codes: PRIVATE2024, EXCLUSIVE, INVITE123, BETA2024, PREMIUM
-              </p>
-            </div>
-          )}
-
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="signup-displayName" className="block text-sm font-medium text-gray-700 mb-1">
               Display Name
             </label>
             <div className="relative">
               <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
               <input
+                id="signup-displayName"
                 type="text"
                 name="displayName"
                 value={formData.displayName}
@@ -173,12 +131,13 @@ const SignupPage = ({ onSignup, switchToLogin }) => {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="signup-username" className="block text-sm font-medium text-gray-700 mb-1">
               Username
             </label>
             <div className="relative">
               <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
               <input
+                id="signup-username"
                 type="text"
                 name="username"
                 value={formData.username}
@@ -195,12 +154,13 @@ const SignupPage = ({ onSignup, switchToLogin }) => {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="signup-email" className="block text-sm font-medium text-gray-700 mb-1">
               Email Address
             </label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
               <input
+                id="signup-email"
                 type="email"
                 name="email"
                 value={formData.email}
@@ -217,12 +177,13 @@ const SignupPage = ({ onSignup, switchToLogin }) => {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="signup-password" className="block text-sm font-medium text-gray-700 mb-1">
               Password
             </label>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
               <input
+                id="signup-password"
                 type={showPassword ? 'text' : 'password'}
                 name="password"
                 value={formData.password}
@@ -234,6 +195,7 @@ const SignupPage = ({ onSignup, switchToLogin }) => {
               />
               <button
                 type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
               >
@@ -246,12 +208,13 @@ const SignupPage = ({ onSignup, switchToLogin }) => {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="signup-confirmPassword" className="block text-sm font-medium text-gray-700 mb-1">
               Confirm Password
             </label>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
               <input
+                id="signup-confirmPassword"
                 type={showConfirmPassword ? 'text' : 'password'}
                 name="confirmPassword"
                 value={formData.confirmPassword}
@@ -263,6 +226,7 @@ const SignupPage = ({ onSignup, switchToLogin }) => {
               />
               <button
                 type="button"
+                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
               >
@@ -291,6 +255,7 @@ const SignupPage = ({ onSignup, switchToLogin }) => {
           <p className="text-gray-600">
             Already have an account?{' '}
             <button
+              type="button"
               onClick={switchToLogin}
               className="text-blue-600 hover:text-blue-700 font-semibold"
             >

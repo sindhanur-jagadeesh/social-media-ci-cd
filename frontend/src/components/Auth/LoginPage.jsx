@@ -41,7 +41,7 @@ const LoginPage = ({ onLogin, switchToSignup }) => {
       setIsLoading(false);
     } catch (error) {
       console.error('Login error:', error);
-      setError('Login failed. Please check your credentials.');
+      setError(error.message || 'Login failed. Please check your credentials.');
       setIsLoading(false);
     }
   };
@@ -59,18 +59,19 @@ const LoginPage = ({ onLogin, switchToSignup }) => {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg text-sm">
+            <div role="alert" className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg text-sm">
               {error}
             </div>
           )}
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="login-email" className="block text-sm font-medium text-gray-700 mb-2">
               Email Address
             </label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
               <input
+                id="login-email"
                 type="email"
                 name="email"
                 value={formData.email}
@@ -83,12 +84,13 @@ const LoginPage = ({ onLogin, switchToSignup }) => {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="login-password" className="block text-sm font-medium text-gray-700 mb-2">
               Password
             </label>
             <div className="relative">
               <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
               <input
+                id="login-password"
                 type={showPassword ? 'text' : 'password'}
                 name="password"
                 value={formData.password}

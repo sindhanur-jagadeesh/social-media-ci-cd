@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import LoginPage from './components/Auth/LoginPage';
 import SignupPage from './components/Auth/SignupPage';
 import Navbar from './components/Navigation/Navbar';
@@ -9,206 +9,177 @@ import BookmarksPage from './components/Bookmarks/BookmarksPage';
 import SettingsPage from './components/Settings/SettingsPage';
 import { authAPI, usersAPI, messagesAPI } from './services/api';
 
+const DEMO_USERS = [
+  {
+    id: 999901,
+    username: 'rahul_dev',
+    displayName: 'Rahul Kumar',
+    email: 'rahul.demo@example.com',
+    avatar: 'https://images.pexels.com/photos/1040880/pexels-photo-1040880.jpeg?auto=compress&cs=tinysrgb&w=150',
+    bio: 'Full Stack Developer | React Enthusiast',
+    location: 'Mumbai, India',
+    followers: 245,
+    following: [],
+    isDemo: true,
+  },
+  {
+    id: 999902,
+    username: 'praveen_tech',
+    displayName: 'Praveen Singh',
+    email: 'praveen.demo@example.com',
+    avatar: 'https://images.pexels.com/photos/1043471/pexels-photo-1043471.jpeg?auto=compress&cs=tinysrgb&w=150',
+    bio: 'Software Engineer | Tech Blogger',
+    location: 'Bangalore, India',
+    followers: 189,
+    following: [],
+    isDemo: true,
+  },
+  {
+    id: 999903,
+    username: 'sarah_design',
+    displayName: 'Sarah Wilson',
+    email: 'sarah.demo@example.com',
+    avatar: 'https://images.pexels.com/photos/1036623/pexels-photo-1036623.jpeg?auto=compress&cs=tinysrgb&w=150',
+    bio: 'UI/UX Designer | Creative Mind',
+    location: 'New York, USA',
+    followers: 312,
+    following: [],
+    isDemo: true,
+  },
+];
+
+const DEMO_POSTS = [
+  {
+    id: 999901,
+    userId: 999901,
+    content: 'Just finished building a responsive React component! The hooks API keeps state management clean.',
+    hashtags: ['react', 'javascript', 'webdev'],
+    timestamp: '2 hours ago',
+    likes: 24,
+    comments: 5,
+    likedBy: [],
+    mediaUrls: [],
+  },
+  {
+    id: 999902,
+    userId: 999902,
+    content: 'Containerized our Spring Boot API with multi-stage Docker builds and non-root runtime users.',
+    hashtags: ['docker', 'springboot', 'devops'],
+    timestamp: '4 hours ago',
+    likes: 18,
+    comments: 3,
+    likedBy: [],
+    mediaUrls: [],
+  },
+  {
+    id: 999903,
+    userId: 999903,
+    content: 'New design system is ready! Clean, modern, and accessible. What do you think?',
+    hashtags: ['design', 'ui', 'ux'],
+    timestamp: '6 hours ago',
+    likes: 42,
+    comments: 8,
+    likedBy: [],
+    mediaUrls: [],
+  },
+];
+
 function App() {
   const [currentUser, setCurrentUser] = useState(null);
+  const [isInitializing, setIsInitializing] = useState(true);
+  const [appError, setAppError] = useState('');
   const [currentPage, setCurrentPage] = useState('home');
   const [authMode, setAuthMode] = useState('login');
   const [bookmarkedPosts, setBookmarkedPosts] = useState([]);
   const [users, setUsers] = useState([]);
-  const [posts, setPosts] = useState([]); // Keep for dummy posts
+  const [posts, setPosts] = useState([]);
   const [notifications, setNotifications] = useState([]);
-  const [messages, setMessages] = useState([]);
   const [conversations, setConversations] = useState({});
   const [likedPosts, setLikedPosts] = useState(new Set());
 
-  // Check for existing auth token on app load
-  useEffect(() => {
-    const token = localStorage.getItem('authToken');
-    if (token) {
-      loadCurrentUser();
+  const loadConversations = useCallback(async () => {
+    try {
+      const conversationsData = await messagesAPI.getAllConversations();
+      const convMap = {};
+      (conversationsData?.conversations || []).forEach((conv) => {
+        if (conv?.partner?.email) {
+          convMap[conv.partner.email] = {
+            partner: conv.partner,
+            lastMessage: conv.lastMessage || null,
+            unreadCount: conv.unreadCount || 0,
+          };
+        }
+      });
+      setConversations(convMap);
+    } catch (error) {
+      setAppError(error.message || 'Failed to load conversations.');
     }
   }, []);
 
-  // Load data when user is authenticated
-  useEffect(() => {
-    if (currentUser) {
-      loadUsers();
-      loadConversations();
-      generateNotifications();
-      addDummyAccounts();
-    }
-  }, [currentUser]);
-
-  const addDummyAccounts = () => {
-    const dummyUsers = [
-      {
-        id: 999,
-        username: 'rahul_dev',
-        displayName: 'Rahul Kumar',
-        email: 'rahul@example.com',
-        avatar: 'https://images.pexels.com/photos/1040880/pexels-photo-1040880.jpeg?auto=compress&cs=tinysrgb&w=150',
-        bio: 'Full Stack Developer | React Enthusiast',
-        location: 'Mumbai, India',
-        followers: 245,
-        following: []
-      },
-      {
-        id: 998,
-        username: 'praveen_tech',
-        displayName: 'Praveen Singh',
-        email: 'praveen@example.com',
-        avatar: 'https://images.pexels.com/photos/1043471/pexels-photo-1043471.jpeg?auto=compress&cs=tinysrgb&w=150',
-        bio: 'Software Engineer | Tech Blogger',
-        location: 'Bangalore, India',
-        followers: 189,
-        following: []
-      },
-      {
-        id: 997,
-        username: 'sarah_design',
-        displayName: 'Sarah Wilson',
-        email: 'sarah@example.com',
-        avatar: 'https://images.pexels.com/photos/1036623/pexels-photo-1036623.jpeg?auto=compress&cs=tinysrgb&w=150',
-        bio: 'UI/UX Designer | Creative Mind',
-        location: 'New York, USA',
-        followers: 312,
-        following: []
-      }
-    ];
-    
-    setUsers(prev => {
-      const existingIds = prev.map(u => u.id);
-      const newUsers = dummyUsers.filter(u => !existingIds.includes(u.id));
-      return [...prev, ...newUsers];
-    });
-    
-    // Add some dummy posts
-    const dummyPosts = [
-      {
-        id: 9999,
-        userId: 999,
-        content: 'Just finished building an amazing React component! 🚀 The new hooks are incredible.',
-        hashtags: ['react', 'javascript', 'webdev'],
-        timestamp: '2 hours ago',
-        likes: 24,
-        comments: 5,
-        likedBy: [],
-        mediaUrls: []
-      },
-      {
-        id: 9998,
-        userId: 998,
-        content: 'Working on a new project with Node.js and MongoDB. Excited to share the results soon! 💻',
-        hashtags: ['nodejs', 'mongodb', 'backend'],
-        timestamp: '4 hours ago',
-        likes: 18,
-        comments: 3,
-        likedBy: [],
-        mediaUrls: []
-      },
-      {
-        id: 9997,
-        userId: 997,
-        content: 'New design system is ready! Clean, modern, and accessible. What do you think? ✨',
-        hashtags: ['design', 'ui', 'ux'],
-        timestamp: '6 hours ago',
-        likes: 42,
-        comments: 8,
-        likedBy: [],
-        mediaUrls: []
-      }
-    ];
-    
-    setPosts(prev => {
-      const existingIds = prev.map(p => p.id);
-      const newPosts = dummyPosts.filter(p => !existingIds.includes(p.id));
-      return [...newPosts, ...prev];
-    });
-  };
-  const loadCurrentUser = async () => {
-    try {
-      const token = localStorage.getItem('authToken');
-      if (!token) {
-        console.log('No auth token found');
-        return;
-      }
-      
-      console.log('Loading current user...');
-      const userData = await authAPI.getCurrentUser();
-      console.log('Current user loaded:', userData);
-      setCurrentUser(userData);
-    } catch (error) {
-      console.error('Failed to load current user:', error);
-      // Clear invalid token
-      localStorage.removeItem('authToken');
-    }
-  };
-
-  const loadUsers = async () => {
+  const loadUsers = useCallback(async () => {
     try {
       const usersData = await usersAPI.getAllUsers();
-      setUsers(usersData);
+      setUsers(Array.isArray(usersData) ? usersData : []);
     } catch (error) {
-      console.error('Failed to load users:', error);
+      setAppError(error.message || 'Failed to load users.');
     }
-  };
+  }, []);
 
-
-  const loadConversations = async () => {
-    try {
-      const conversationsData = await messagesAPI.getAllConversations();
-      if (conversationsData.conversations) {
-        const convMap = {};
-        conversationsData.conversations.forEach(conv => {
-          convMap[conv.partner.id] = conv.messages || [];
-        });
-        setConversations(convMap);
+  useEffect(() => {
+    const initAuth = async () => {
+      const token = localStorage.getItem('authToken');
+      if (!token) {
+        setIsInitializing(false);
+        return;
       }
-    } catch (error) {
-      console.error('Failed to load conversations:', error);
+      try {
+        const userData = await authAPI.getCurrentUser();
+        setCurrentUser(userData);
+      } catch {
+        localStorage.removeItem('authToken');
+      } finally {
+        setIsInitializing(false);
+      }
+    };
+    initAuth();
+  }, []);
+
+  useEffect(() => {
+    if (currentUser) {
+      setAppError('');
+      loadUsers();
+      loadConversations();
+      setPosts(DEMO_POSTS);
+      setNotifications([
+        {
+          id: 1,
+          type: 'like',
+          fromUserId: 999901,
+          message: 'Demo: liked a post',
+          timestamp: '2 minutes ago',
+          read: false,
+          postId: 999901,
+        },
+        {
+          id: 2,
+          type: 'follow',
+          fromUserId: 999902,
+          message: 'Demo: started following you',
+          timestamp: '1 hour ago',
+          read: false,
+        },
+      ]);
     }
-  };
-
-  const generateNotifications = () => {
-    const sampleNotifications = [
-      {
-        id: 1,
-        type: 'like',
-        fromUserId: 2,
-        message: 'liked your post',
-        timestamp: '2 minutes ago',
-        read: false,
-        postId: 1
-      },
-      {
-        id: 2,
-        type: 'follow',
-        fromUserId: 3,
-        message: 'started following you',
-        timestamp: '1 hour ago',
-        read: false
-      },
-      {
-        id: 3,
-        type: 'comment',
-        fromUserId: 4,
-        message: 'commented on your post',
-        timestamp: '3 hours ago',
-        read: true,
-        postId: 2
-      }
-    ];
-    setNotifications(sampleNotifications);
-  };
+  }, [currentUser, loadUsers, loadConversations]);
 
   const handleLogin = (userData) => {
     setCurrentUser(userData.user);
-    localStorage.setItem('authToken', userData.token);
+    setAppError('');
   };
 
   const handleSignup = (userData) => {
     setCurrentUser(userData.user);
-    localStorage.setItem('authToken', userData.token);
+    setAppError('');
   };
 
   const handleLogout = () => {
@@ -218,13 +189,14 @@ function App() {
     setUsers([]);
     setPosts([]);
     setNotifications([]);
-    setMessages([]);
     setConversations({});
     setBookmarkedPosts([]);
+    setLikedPosts(new Set());
+    setAppError('');
   };
 
   const handleCreatePost = (newPost) => {
-    // Only local posts now - no backend
+    // Posts are client-side demo state (no backend posts API in this stack)
     const localPost = {
       ...newPost,
       id: Date.now(),
@@ -233,180 +205,117 @@ function App() {
       likes: 0,
       comments: 0,
       likedBy: [],
-      mediaUrls: newPost.media ? newPost.media.map(m => typeof m === 'string' ? m : m.url) : []
+      mediaUrls: newPost.media ? newPost.media.map((m) => (typeof m === 'string' ? m : m.url)) : [],
     };
-    setPosts(prev => [localPost, ...prev]);
+    setPosts((prev) => [localPost, ...prev]);
   };
 
   const handleLikePost = (postId) => {
     const isLiked = likedPosts.has(postId);
-    
-    // Update UI immediately
-    setLikedPosts(prev => {
-      const newSet = new Set(prev);
-      if (isLiked) {
-        newSet.delete(postId);
-      } else {
-        newSet.add(postId);
-      }
-      return newSet;
+
+    setLikedPosts((prev) => {
+      const next = new Set(prev);
+      if (isLiked) next.delete(postId);
+      else next.add(postId);
+      return next;
     });
-    
-    // Update posts array
-    setPosts(prev => prev.map(post => {
-      if (post.id === postId) {
-        return {
-          ...post,
-          likes: isLiked ? Math.max(0, (post.likes || 0) - 1) : (post.likes || 0) + 1,
-          likedBy: isLiked 
-            ? (post.likedBy || []).filter(id => id !== currentUser.id)
-            : [...(post.likedBy || []), currentUser.id]
-        };
-      }
-      return post;
-    }));
-    
-    // Only local updates now
+
+    setPosts((prev) =>
+      prev.map((post) => {
+        if (post.id === postId) {
+          return {
+            ...post,
+            likes: isLiked ? Math.max(0, (post.likes || 0) - 1) : (post.likes || 0) + 1,
+            likedBy: isLiked
+              ? (post.likedBy || []).filter((id) => id !== currentUser.id)
+              : [...(post.likedBy || []), currentUser.id],
+          };
+        }
+        return post;
+      })
+    );
   };
 
   const handleBookmarkPost = (postId) => {
-    setBookmarkedPosts(prev => {
-      const isBookmarked = prev.includes(postId);
-      if (isBookmarked) {
-        return prev.filter(id => id !== postId);
-      } else {
-        return [...prev, postId];
-      }
-    });
-  };
-
-  const handleSendMessage = async (recipientId, messageText) => {
-    try {
-      const message = await messagesAPI.sendMessage({
-        recipientId: recipientId.toString(),
-        content: messageText
-      });
-      
-      // Update conversations
-      setConversations(prev => ({
-        ...prev,
-        [recipientId]: [...(prev[recipientId] || []), message]
-      }));
-      
-      return message;
-    } catch (error) {
-      console.error('Failed to send message:', error);
-      throw error;
-    }
+    setBookmarkedPosts((prev) =>
+      prev.includes(postId) ? prev.filter((id) => id !== postId) : [...prev, postId]
+    );
   };
 
   const handleFollowUser = async (userEmail) => {
     try {
-      await usersAPI.followUser(userEmail);
-      
-      // Find user by email
-      const user = users.find(u => u.email === userEmail);
-      if (!user) return;
-      
-      // Update users list
-      setUsers(prev => prev.map(user => 
-        user.email === userEmail 
-          ? { ...user, followers: user.followers + 1 }
-          : user
-      ));
-      
-      // Update current user's following list
-      setCurrentUser(prev => ({
+      setAppError('');
+      const updatedTarget = await usersAPI.followUser(userEmail);
+      setUsers((prev) =>
+        prev.map((u) => (u.email === userEmail ? updatedTarget : u))
+      );
+      setCurrentUser((prev) => ({
         ...prev,
-        following: [...(prev.following || []), user.id]
+        following: Array.from(new Set([...(prev.following || []), updatedTarget.id])),
       }));
-      
-      // Add notification
-      const newNotification = {
-        id: Date.now(),
-        type: 'follow',
-        fromUserId: currentUser.id,
-        message: 'started following you',
-        timestamp: 'now',
-        read: false
-      };
-      setNotifications(prev => [newNotification, ...prev]);
     } catch (error) {
-      console.error('Failed to follow user:', error);
+      setAppError(error.message || 'Failed to follow user.');
     }
   };
 
   const handleUnfollowUser = async (userEmail) => {
     try {
-      await usersAPI.unfollowUser(userEmail);
-      
-      // Find user by email
-      const user = users.find(u => u.email === userEmail);
-      if (!user) return;
-      
-      // Update users list
-      setUsers(prev => prev.map(user => 
-        user.email === userEmail 
-          ? { ...user, followers: Math.max(0, user.followers - 1) }
-          : user
-      ));
-      
-      // Update current user's following list
-      setCurrentUser(prev => ({
+      setAppError('');
+      const updatedTarget = await usersAPI.unfollowUser(userEmail);
+      setUsers((prev) =>
+        prev.map((u) => (u.email === userEmail ? updatedTarget : u))
+      );
+      setCurrentUser((prev) => ({
         ...prev,
-        following: (prev.following || []).filter(id => id !== user.id)
+        following: (prev.following || []).filter((id) => id !== updatedTarget.id),
       }));
     } catch (error) {
-      console.error('Failed to unfollow user:', error);
+      setAppError(error.message || 'Failed to unfollow user.');
     }
   };
 
   const handleUpdateProfile = async (updatedData) => {
+    setAppError('');
     try {
-      // Update locally first
-      const updatedUser = { ...currentUser, ...updatedData };
-      setCurrentUser(updatedUser);
-      
-      // Try to update on backend
-      try {
-        const backendUser = await usersAPI.updateUser(currentUser.id, updatedData);
-        setCurrentUser(backendUser);
-        setUsers(prev => prev.map(user => 
-          user.email === currentUser.email ? backendUser : user
-        ));
-      } catch (backendError) {
-        console.error('Backend update failed, keeping local changes:', backendError);
-      }
+      const backendUser = await usersAPI.updateUser(updatedData);
+      setCurrentUser(backendUser);
+      setUsers((prev) =>
+        prev.map((u) => (u.email === backendUser.email ? backendUser : u))
+      );
     } catch (error) {
-      console.error('Failed to update profile:', error);
+      setAppError(error.message || 'Failed to update profile.');
       throw error;
     }
   };
 
   const markNotificationAsRead = (notificationId) => {
-    setNotifications(prev => prev.map(notification =>
-      notification.id === notificationId
-        ? { ...notification, read: true }
-        : notification
-    ));
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
+    );
   };
 
   const markAllNotificationsAsRead = () => {
-    setNotifications(prev => prev.map(notification => ({ ...notification, read: true })));
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
-  // If not logged in, show auth pages
+  const feedUsers = [...users, ...DEMO_USERS.filter((d) => !users.some((u) => u.id === d.id))];
+
+  if (isInitializing) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-10 h-10 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+          <p className="text-gray-600 text-sm">Loading session...</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!currentUser) {
     return authMode === 'login' ? (
-      <LoginPage 
-        onLogin={handleLogin}
-        switchToSignup={() => setAuthMode('signup')}
-      />
+      <LoginPage onLogin={handleLogin} switchToSignup={() => setAuthMode('signup')} />
     ) : (
-      <SignupPage 
-        onSignup={handleSignup}
-        switchToLogin={() => setAuthMode('login')}
-      />
+      <SignupPage onSignup={handleSignup} switchToLogin={() => setAuthMode('login')} />
     );
   }
 
@@ -416,7 +325,7 @@ function App() {
         return (
           <HomePage
             currentUser={currentUser}
-            users={users}
+            users={feedUsers}
             posts={posts}
             onCreatePost={handleCreatePost}
             onLikePost={handleLikePost}
@@ -433,8 +342,6 @@ function App() {
             users={users}
             posts={posts}
             onUpdateProfile={handleUpdateProfile}
-            onFollowUser={handleFollowUser}
-            onUnfollowUser={handleUnfollowUser}
             setCurrentPage={setCurrentPage}
           />
         );
@@ -443,23 +350,23 @@ function App() {
           <MessagesPage
             currentUser={currentUser}
             users={users}
-            messages={messages}
-            onSendMessage={handleSendMessage}
             conversations={conversations}
+            onConversationsChange={loadConversations}
           />
         );
-      case 'bookmarks':
-        const bookmarkedPostsData = posts.filter(post => bookmarkedPosts.includes(post.id));
+      case 'bookmarks': {
+        const bookmarkedPostsData = posts.filter((post) => bookmarkedPosts.includes(post.id));
         return (
           <BookmarksPage
             currentUser={currentUser}
-            users={users}
+            users={feedUsers}
             posts={bookmarkedPostsData}
             onLikePost={handleLikePost}
             onBookmarkPost={handleBookmarkPost}
             bookmarkedPosts={bookmarkedPosts}
           />
         );
+      }
       case 'settings':
         return (
           <SettingsPage
@@ -472,7 +379,7 @@ function App() {
         return (
           <HomePage
             currentUser={currentUser}
-            users={users}
+            users={feedUsers}
             posts={posts}
             onCreatePost={handleCreatePost}
             onLikePost={handleLikePost}
@@ -487,7 +394,6 @@ function App() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Left-side Navbar */}
       <Navbar
         currentUser={currentUser}
         currentPage={currentPage}
@@ -495,13 +401,27 @@ function App() {
         notifications={notifications}
         markNotificationAsRead={markNotificationAsRead}
         markAllNotificationsAsRead={markAllNotificationsAsRead}
-        users={users}
+        users={feedUsers}
         posts={posts}
         onLogout={handleLogout}
       />
 
-      {/* Main Content */}
       <div className="pl-24 p-6">
+        {appError && (
+          <div
+            role="alert"
+            className="max-w-4xl mx-auto mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm flex items-center justify-between"
+          >
+            <span>{appError}</span>
+            <button
+              type="button"
+              onClick={() => setAppError('')}
+              className="text-red-500 hover:text-red-700 font-semibold ml-4"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         {renderPage()}
       </div>
     </div>

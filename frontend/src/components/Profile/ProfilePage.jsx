@@ -190,8 +190,14 @@ const ProfilePage = ({
                                       alt="Post media"
                                       className="w-full h-auto max-h-48 object-cover cursor-pointer hover:opacity-95 transition-opacity"
                                       onClick={() => {
-                                        const newWindow = window.open();
-                                        newWindow.document.write(`<img src="${mediaUrl}" style="max-width:100%;height:auto;" />`);
+                                        const newWindow = window.open('', '_blank', 'noopener,noreferrer');
+                                        if (newWindow) {
+                                          const img = newWindow.document.createElement('img');
+                                          img.src = mediaUrl;
+                                          img.style.maxWidth = '100%';
+                                          img.style.height = 'auto';
+                                          newWindow.document.body.appendChild(img);
+                                        }
                                       }}
                                     />
                                   ) : mediaUrl.startsWith('data:video') ? (
