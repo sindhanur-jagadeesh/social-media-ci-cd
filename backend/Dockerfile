@@ -1,20 +1,30 @@
 # ---------- Build stage ----------
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /app
 
+# Cache dependencies before copying source
 COPY pom.xml .
-RUN mvn dependency:resolve
-
+RUN --mount=type=cache,target=/root/.m2 mvn -B dependency:go-offline
 
 COPY src ./src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests clean install package
+RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests package
 
-# ---------- Run stage ----------
-FROM eclipse-temurin:21-jre-alpine
+# ---------- Runtime stage ----------
+FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 
-COPY --from=build /app/target/*.jar app.jar
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
-ENV JAVA_OPTS=""
+COPY --from=build --chown=appuser:appgroup /app/target/*.jar app.jar
+
+USER appuser
+
+ENV JAVA_OPTS="-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0" \
+    SERVER_PORT=8081
+
 EXPOSE 8081
-ENTRYPOINT ["sh","-c","java $JAVA_OPTS -jar app.jar"]
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
+    CMD wget -qO- http://127.0.0.1:8081/actuator/health/liveness || exit 1
+
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
