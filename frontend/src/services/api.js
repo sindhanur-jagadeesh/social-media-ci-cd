@@ -91,8 +91,8 @@ export const messagesAPI = {
       body: messageData,
     }),
 
-  getConversation: async (userEmail) =>
-    apiRequest(`/messages/conversation/${encodeURIComponent(userEmail)}`),
+  getConversation: async (userIdentifier) =>
+    apiRequest(`/messages/conversation/${encodeURIComponent(userIdentifier)}`),
 
   getAllConversations: async () => apiRequest('/messages/conversations'),
 
@@ -115,21 +115,18 @@ export const usersAPI = {
       body: userData,
     }),
 
-  followUser: async (userEmail) =>
-    apiRequest(`/users/follow/${encodeURIComponent(userEmail)}`, {
+  followUser: async (userIdentifier) =>
+    apiRequest(`/users/follow/${encodeURIComponent(userIdentifier)}`, {
       method: 'POST',
     }),
 
-  unfollowUser: async (userEmail) =>
-    apiRequest(`/users/follow/${encodeURIComponent(userEmail)}`, {
+  unfollowUser: async (userIdentifier) =>
+    apiRequest(`/users/follow/${encodeURIComponent(userIdentifier)}`, {
       method: 'DELETE',
     }),
 
   searchUsers: async (query) =>
     apiRequest(`/users/search?query=${encodeURIComponent(query)}`),
-
-  getUserByEmail: async (email) =>
-    apiRequest(`/users/email/${encodeURIComponent(email)}`),
 };
 
 export { API_BASE_URL, getAuthToken, setAuthToken, removeAuthToken };

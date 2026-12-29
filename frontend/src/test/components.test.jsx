@@ -74,8 +74,10 @@ describe('MessagesPage', () => {
   it('marks unread incoming messages as read when opening a conversation', async () => {
     const unreadMsg = {
       id: 7,
-      senderEmail: 'bob@example.com',
-      recipientEmail: 'alice@example.com',
+      senderId: 2,
+      senderUsername: 'bob',
+      recipientId: 1,
+      recipientUsername: 'alice',
       content: 'Unread ping',
       timestamp: new Date().toISOString(),
       read: false,
@@ -85,13 +87,13 @@ describe('MessagesPage', () => {
     const onConversationsChange = vi.fn();
 
     const currentUser = { id: 1, email: 'alice@example.com', displayName: 'Alice', username: 'alice', avatar: '' };
-    const bob = { id: 2, email: 'bob@example.com', displayName: 'Bob Ops', username: 'bob', avatar: '' };
+    const bob = { id: 2, displayName: 'Bob Ops', username: 'bob', avatar: '' };
 
     render(
       <MessagesPage
         currentUser={currentUser}
         users={[currentUser, bob]}
-        conversations={{ 'bob@example.com': { lastMessage: unreadMsg, unreadCount: 1 } }}
+        conversations={{ bob: { lastMessage: unreadMsg, unreadCount: 1 } }}
         onConversationsChange={onConversationsChange}
       />
     );

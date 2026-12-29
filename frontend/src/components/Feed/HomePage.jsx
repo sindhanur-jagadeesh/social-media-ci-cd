@@ -54,7 +54,7 @@ const HomePage = ({
                       onClick={() => {
                         const author = getUserById(post.userId);
                         if (author) {
-                          isFollowing(post.userId) ? onUnfollowUser(author.email) : onFollowUser(author.email);
+                          isFollowing(post.userId) ? onUnfollowUser(author.username) : onFollowUser(author.username);
                         }
                       }}
                       className={`px-4 py-1 rounded-full text-sm font-medium transition-colors ${

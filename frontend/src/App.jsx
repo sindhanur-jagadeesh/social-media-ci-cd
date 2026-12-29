@@ -102,8 +102,8 @@ function App() {
       const conversationsData = await messagesAPI.getAllConversations();
       const convMap = {};
       (conversationsData?.conversations || []).forEach((conv) => {
-        if (conv?.partner?.email) {
-          convMap[conv.partner.email] = {
+        if (conv?.partner?.username) {
+          convMap[conv.partner.username] = {
             partner: conv.partner,
             lastMessage: conv.lastMessage || null,
             unreadCount: conv.unreadCount || 0,
@@ -242,12 +242,12 @@ function App() {
     );
   };
 
-  const handleFollowUser = async (userEmail) => {
+  const handleFollowUser = async (username) => {
     try {
       setAppError('');
-      const updatedTarget = await usersAPI.followUser(userEmail);
+      const updatedTarget = await usersAPI.followUser(username);
       setUsers((prev) =>
-        prev.map((u) => (u.email === userEmail ? updatedTarget : u))
+        prev.map((u) => (u.username === username ? updatedTarget : u))
       );
       setCurrentUser((prev) => ({
         ...prev,
@@ -258,12 +258,12 @@ function App() {
     }
   };
 
-  const handleUnfollowUser = async (userEmail) => {
+  const handleUnfollowUser = async (username) => {
     try {
       setAppError('');
-      const updatedTarget = await usersAPI.unfollowUser(userEmail);
+      const updatedTarget = await usersAPI.unfollowUser(username);
       setUsers((prev) =>
-        prev.map((u) => (u.email === userEmail ? updatedTarget : u))
+        prev.map((u) => (u.username === username ? updatedTarget : u))
       );
       setCurrentUser((prev) => ({
         ...prev,
@@ -280,7 +280,7 @@ function App() {
       const backendUser = await usersAPI.updateUser(updatedData);
       setCurrentUser(backendUser);
       setUsers((prev) =>
-        prev.map((u) => (u.email === backendUser.email ? backendUser : u))
+        prev.map((u) => (u.id === backendUser.id ? { ...u, ...backendUser } : u))
       );
     } catch (error) {
       setAppError(error.message || 'Failed to update profile.');

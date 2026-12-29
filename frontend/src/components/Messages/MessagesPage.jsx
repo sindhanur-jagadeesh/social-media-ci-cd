@@ -12,9 +12,9 @@ const MessagesPage = ({ currentUser, users, conversations, onConversationsChange
   const [conversationMessages, setConversationMessages] = useState([]);
 
   const conversationList = users
-    .filter((user) => user.email !== currentUser.email)
+    .filter((user) => user.username !== currentUser.username)
     .map((user) => {
-      const summary = conversations[user.email];
+      const summary = conversations[user.username];
       return {
         user,
         lastMessage: summary?.lastMessage || null,
@@ -39,8 +39,10 @@ const MessagesPage = ({ currentUser, users, conversations, onConversationsChange
     const tempId = `temp-${Date.now()}`;
     const optimisticMessage = {
       id: tempId,
-      senderEmail: currentUser.email,
-      recipientEmail: selectedUser.email,
+      senderId: currentUser.id,
+      senderUsername: currentUser.username,
+      recipientId: selectedUser.id,
+      recipientUsername: selectedUser.username,
       content,
       timestamp: new Date().toISOString(),
       read: false,
@@ -51,7 +53,7 @@ const MessagesPage = ({ currentUser, users, conversations, onConversationsChange
 
     try {
       const sentMessage = await messagesAPI.sendMessage({
-        recipientEmail: selectedUser.email,
+        recipientUsername: selectedUser.username,
         content,
       });
 
@@ -62,7 +64,6 @@ const MessagesPage = ({ currentUser, users, conversations, onConversationsChange
         onConversationsChange();
       }
     } catch (err) {
-      // Roll back optimistic message and restore input on failure
       setConversationMessages((prev) => prev.filter((msg) => msg.id !== tempId));
       setMessage(content);
       setError(err.message || 'Failed to send message. Please try again.');
@@ -75,17 +76,17 @@ const MessagesPage = ({ currentUser, users, conversations, onConversationsChange
     setIsLoadingMessages(true);
     setError('');
     try {
-      const messages = await messagesAPI.getConversation(user.email);
+      const messages = await messagesAPI.getConversation(user.username);
       const list = Array.isArray(messages) ? messages : [];
       setConversationMessages(list);
 
       const unreadIncoming = list.filter(
-        (m) => !m.read && m.recipientEmail === currentUser.email && m.id != null
+        (m) => !m.read && m.recipientUsername === currentUser.username && m.id != null
       );
       if (unreadIncoming.length > 0) {
         await Promise.allSettled(unreadIncoming.map((m) => messagesAPI.markAsRead(m.id)));
         setConversationMessages((prev) =>
-          prev.map((m) => (m.recipientEmail === currentUser.email ? { ...m, read: true } : m))
+          prev.map((m) => (m.recipientUsername === currentUser.username ? { ...m, read: true } : m))
         );
         if (onConversationsChange) {
           onConversationsChange();
@@ -139,10 +140,10 @@ const MessagesPage = ({ currentUser, users, conversations, onConversationsChange
             ) : (
               filteredConversations.map((conversation) => (
                 <button
-                  key={conversation.user.email}
+                  key={conversation.user.username}
                   onClick={() => handleUserSelect(conversation.user)}
                   className={`w-full p-4 flex items-center space-x-3 hover:bg-gray-50 transition-colors text-left ${
-                    selectedUser?.email === conversation.user.email
+                    selectedUser?.username === conversation.user.username
                       ? 'bg-purple-50 border-r-2 border-purple-500'
                       : ''
                   }`}
@@ -248,16 +249,16 @@ const MessagesPage = ({ currentUser, users, conversations, onConversationsChange
                     conversationMessages.map((msg) => (
                       <div
                         key={msg.id}
-                        className={`flex ${msg.senderEmail === currentUser.email ? 'justify-end' : ''}`}
+                        className={`flex ${msg.senderUsername === currentUser.username ? 'justify-end' : ''}`}
                       >
-                        {msg.senderEmail !== currentUser.email && (
+                        {msg.senderUsername !== currentUser.username && (
                           <img
                             src={selectedUser.avatar}
                             alt={selectedUser.displayName}
                             className="w-8 h-8 rounded-full mr-2 object-cover"
                           />
                         )}
-                        {msg.senderEmail === currentUser.email && (
+                        {msg.senderUsername === currentUser.username && (
                           <img
                             src={currentUser.avatar}
                             alt={currentUser.displayName}
@@ -266,7 +267,7 @@ const MessagesPage = ({ currentUser, users, conversations, onConversationsChange
                         )}
                         <div
                           className={`px-4 py-2 rounded-2xl max-w-xs ${
-                            msg.senderEmail === currentUser.email
+                            msg.senderUsername === currentUser.username
                               ? 'bg-purple-600 text-white rounded-br-md order-1'
                               : 'bg-gray-100 rounded-bl-md'
                           }`}
@@ -301,7 +302,7 @@ const MessagesPage = ({ currentUser, users, conversations, onConversationsChange
 
                           <span
                             className={`text-xs ${
-                              msg.senderEmail === currentUser.email ? 'opacity-75' : 'text-gray-500'
+                              msg.senderUsername === currentUser.username ? 'opacity-75' : 'text-gray-500'
                             }`}
                           >
                             {formatTime(msg.timestamp)}
