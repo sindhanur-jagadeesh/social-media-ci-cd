@@ -7,19 +7,28 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies & Build
 node_modules
 dist
 dist-ssr
+coverage
 *.local
+vite.config.js.timestamp-*
 
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea
+.metadata
+.bolt
 .DS_Store
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+
+# Environment
 .env
+.env.*
+!.env.example

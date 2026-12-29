@@ -1,0 +1,72 @@
+# Java & Maven
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+*.log
+hs_err_pid*
+replay_pid*
+.mvn/timing.properties
+!.mvn/wrapper/maven-wrapper.jar
+
+# Node & Frontend
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.local
+vite.config.js.timestamp-*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Eclipse / STS / IDE Metadata
+.metadata/
+.classpath
+.project
+.settings/
+.springBeans
+.sts4-cache
+.apt_generated/
+.apt_generated_tests/
+.factorypath
+.recommenders/
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/*
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# AI Builder Metadata
+.bolt/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.p12
+*.crt
+k8s/secret.yaml
+ansible/group_vars/all.yml
+!ansible/group_vars/all.yml.example
+ansible/*.vault
+*.retry
+
+# OS & Misc
+.DS_Store
+Thumbs.db
+logs/
+tmp/
+temp/

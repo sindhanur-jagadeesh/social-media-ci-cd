@@ -1,0 +1,23 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+coverage/
+
+# IDE & metadata
+.metadata/
+.bolt/
+.idea/
+.vscode/
+vite.config.js.timestamp-*
+
+# Git & docs
+.git/
+.gitignore
+README.md
+*.md
+
+# Environment & logs
+.env
+.env.*
+*.log

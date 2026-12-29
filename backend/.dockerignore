@@ -1,0 +1,24 @@
+# Build output & tests
+target/
+src/test/
+
+# IDE & metadata
+.metadata/
+.classpath
+.project
+.settings/
+.idea/
+.vscode/
+
+# Git & docs
+.git/
+.gitignore
+README.md
+*.md
+
+# Environment & secrets
+.env
+.env.*
+*.log
+*.pem
+*.key
