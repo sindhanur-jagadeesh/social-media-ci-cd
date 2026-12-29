@@ -1,8 +1,10 @@
 # PulseSocial — Full-Stack Social Media Platform & DevOps Pipeline
 
+[![CI/CD Pipeline](https://github.com/sindhanur-jagadeesh/social-media-ci-cd/actions/workflows/docker-build.yml/badge.svg?branch=main)](https://github.com/sindhanur-jagadeesh/social-media-ci-cd/actions/workflows/docker-build.yml)
+
 A full-stack social media web application combining a **Spring Boot 3.2 (Java 17)** REST API, a **React 18 + Vite 5 + Tailwind CSS** frontend, and **MySQL 8.0**, packaged and automated with **Docker**, **Kubernetes**, **Ansible**, and **GitHub Actions CI/CD**.
 
-> **Status note:** This repository has been audited, refactored, containerized, and verified locally (backend/frontend tests, live Docker Compose runtime + MySQL restart persistence, `kubeconform -strict`, `ansible-playbook --syntax-check`, and live browser screenshots). It is **not publicly deployed**, and no CI status badge is shown until the updated GitHub Actions workflow runs on GitHub.
+> **Status note:** All local checks and the live GitHub Actions `CI/CD Pipeline` (Run `#8`, commit `3b2945b`) passed: backend tests & JaCoCo, frontend tests & build, Docker Compose/K8s/Ansible validation, and multi-stage Docker image builds. The app is **not publicly deployed**.
 
 ---
 
@@ -328,6 +330,7 @@ Measured directly during this audit:
 | Kubernetes Kustomize render | `kubectl kustomize k8s/` | **Passed** (exit 0) |
 | Kubernetes schema validation | `kubeconform -strict -summary` | **Passed** — 8/8 rendered Kustomize resources + 1/1 `secret.example.yaml` valid (0 invalid, 0 errors, 0 skipped) |
 | Ansible syntax validation | `ansible-playbook --syntax-check` (`ansible-core` in `python:3.12-slim`) | **Passed** — `deploy.yaml` and `cleanup.yaml` (exit 0) |
+| GitHub Actions `CI/CD Pipeline` | Run `#8` on `main` (`3b2945b`) | **Passed** (`3m 37s`) — all 4 jobs green (`backend-test` 41s, `frontend-test-build` 21s, `infra-validate` 10s, `docker-build-push` 2m 41s) |
 
 ---
 
@@ -397,7 +400,6 @@ social-media-ci-cd/
 ## Known Limitations
 
 - **Kubernetes live pod smoke test pending**: The existing local `minikube` v1.34.0 profile failed to start in this environment (`K8S_APISERVER_MISSING` after expired kubeadm certificates and unreachable `registry.k8s.io` inside the node container). All manifests passed `kubectl kustomize` and `kubeconform -strict`.
-- **GitHub Actions run pending**: Updated CI/CD workflow has not yet executed on GitHub because commits remain local.
 - **Posts/Likes/Bookmarks/Notifications are client-side**: Implementing persistent backend CRUD for posts/comments/likes would require new entities, migrations, and endpoints.
 - **Database migrations**: Uses `spring.jpa.hibernate.ddl-auto=update`; production systems should adopt Flyway or Liquibase.
 
