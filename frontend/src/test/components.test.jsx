@@ -70,4 +70,37 @@ describe('MessagesPage', () => {
     });
     expect(screen.getByPlaceholderText(/type a message/i)).toHaveValue('Hello Bob');
   });
+
+  it('marks unread incoming messages as read when opening a conversation', async () => {
+    const unreadMsg = {
+      id: 7,
+      senderEmail: 'bob@example.com',
+      recipientEmail: 'alice@example.com',
+      content: 'Unread ping',
+      timestamp: new Date().toISOString(),
+      read: false,
+    };
+    vi.spyOn(messagesAPI, 'getConversation').mockResolvedValueOnce([unreadMsg]);
+    const markReadSpy = vi.spyOn(messagesAPI, 'markAsRead').mockResolvedValueOnce({ success: true });
+    const onConversationsChange = vi.fn();
+
+    const currentUser = { id: 1, email: 'alice@example.com', displayName: 'Alice', username: 'alice', avatar: '' };
+    const bob = { id: 2, email: 'bob@example.com', displayName: 'Bob Ops', username: 'bob', avatar: '' };
+
+    render(
+      <MessagesPage
+        currentUser={currentUser}
+        users={[currentUser, bob]}
+        conversations={{ 'bob@example.com': { lastMessage: unreadMsg, unreadCount: 1 } }}
+        onConversationsChange={onConversationsChange}
+      />
+    );
+
+    fireEvent.click(screen.getByText('Bob Ops'));
+
+    await waitFor(() => {
+      expect(markReadSpy).toHaveBeenCalledWith(7);
+      expect(onConversationsChange).toHaveBeenCalled();
+    });
+  });
 });

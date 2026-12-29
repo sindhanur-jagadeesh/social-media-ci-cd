@@ -321,8 +321,8 @@ Measured directly during this audit:
 | --- | --- | --- |
 | Backend unit & H2 integration tests | `mvn -B verify` | **14 passed**, 0 failed, 0 skipped |
 | Backend JaCoCo coverage (23 classes) | `backend/target/site/jacoco/jacoco.csv` | **81.9%** instructions (1813/2213), **85.4%** lines (451/528), **79.6%** methods (168/211), **62.0%** branches (62/100) |
-| Frontend Vitest unit/component tests | `npm test` | **6 passed**, 0 failed, 0 skipped (2 test files) |
-| Frontend production build | `npm run build` | **Succeeded** (0 errors/warnings; `dist/assets/index-*.js` 228.78 kB) |
+| Frontend Vitest unit/component tests | `npm test` | **7 passed**, 0 failed, 0 skipped (2 test files) |
+| Frontend production build | `npm run build` | **Succeeded** (0 errors/warnings; `dist/assets/index-*.js` 229.30 kB) |
 | Docker Compose validation | `docker compose --env-file .env.example config --quiet` | **Passed** (exit 0) |
 | Docker Compose live runtime & persistence | `docker compose -p verify-social-media up --build -d --wait` | **Passed** — all 3 containers healthy; non-root UIDs verified (`1001:1001` backend, `101:101` frontend); Nginx `/api/` proxy signup & messaging verified; MySQL data persisted after `restart db backend` |
 | Kubernetes Kustomize render | `kubectl kustomize k8s/` | **Passed** (exit 0) |

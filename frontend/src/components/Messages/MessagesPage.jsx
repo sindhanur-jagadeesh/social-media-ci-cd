@@ -76,7 +76,21 @@ const MessagesPage = ({ currentUser, users, conversations, onConversationsChange
     setError('');
     try {
       const messages = await messagesAPI.getConversation(user.email);
-      setConversationMessages(Array.isArray(messages) ? messages : []);
+      const list = Array.isArray(messages) ? messages : [];
+      setConversationMessages(list);
+
+      const unreadIncoming = list.filter(
+        (m) => !m.read && m.recipientEmail === currentUser.email && m.id != null
+      );
+      if (unreadIncoming.length > 0) {
+        await Promise.allSettled(unreadIncoming.map((m) => messagesAPI.markAsRead(m.id)));
+        setConversationMessages((prev) =>
+          prev.map((m) => (m.recipientEmail === currentUser.email ? { ...m, read: true } : m))
+        );
+        if (onConversationsChange) {
+          onConversationsChange();
+        }
+      }
     } catch (err) {
       setError(err.message || 'Failed to load conversation.');
       setConversationMessages([]);

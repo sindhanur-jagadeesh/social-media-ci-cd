@@ -112,10 +112,12 @@ const ProfileEditModal = ({ currentUser, onUpdateProfile, onClose }) => {
                 type="text"
                 name="username"
                 value={formData.username}
-                onChange={handleChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                readOnly
+                disabled
+                className="w-full px-3 py-2 border border-gray-200 bg-gray-100 text-gray-500 rounded-lg cursor-not-allowed"
                 placeholder="Your username"
               />
+              <p className="text-xs text-gray-500 mt-1">Username cannot be changed.</p>
             </div>
 
             <div className="md:col-span-2">
