@@ -1,104 +1,68 @@
 package com.socialmedia.controller;
 
-import com.socialmedia.model.User;
+import com.socialmedia.dto.UpdateProfileRequest;
+import com.socialmedia.dto.UserResponse;
 import com.socialmedia.service.UserService;
-import org.springframework.beans.factory.annotation.Autowired;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/users")
-@CrossOrigin(origins = "*", maxAge = 3600)
+@Tag(name = "Users", description = "User profiles, search, and follow relationships")
 public class UserController {
 
-    @Autowired
-    private UserService userService;
+    private final UserService userService;
+
+    public UserController(UserService userService) {
+        this.userService = userService;
+    }
 
     @GetMapping
-    public ResponseEntity<?> getAllUsers() {
-        try {
-            List<User> users = userService.getAllUsers();
-            return ResponseEntity.ok(users);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Error: " + e.getMessage());
-        }
+    @Operation(summary = "List all active users")
+    public ResponseEntity<List<UserResponse>> getAllUsers() {
+        return ResponseEntity.ok(userService.getAllUsers());
     }
 
     @GetMapping("/{userId}")
-    public ResponseEntity<?> getUserById(@PathVariable String userId) {
-        try {
-            Optional<User> user = userService.getUserById(userId);
-            if (user.isPresent()) {
-                return ResponseEntity.ok(user.get());
-            } else {
-                return ResponseEntity.notFound().build();
-            }
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Error: " + e.getMessage());
-        }
+    @Operation(summary = "Get an active user by numeric ID")
+    public ResponseEntity<UserResponse> getUserById(@PathVariable String userId) {
+        return ResponseEntity.ok(userService.getUserById(userId));
     }
 
     @GetMapping("/email/{email}")
-    public ResponseEntity<?> getUserByEmail(@PathVariable String email) {
-        try {
-            Optional<User> user = userService.getUserByEmail(email);
-            if (user.isPresent()) {
-                return ResponseEntity.ok(user.get());
-            } else {
-                return ResponseEntity.notFound().build();
-            }
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Error: " + e.getMessage());
-        }
+    @Operation(summary = "Get an active user by email address")
+    public ResponseEntity<UserResponse> getUserByEmail(@PathVariable String email) {
+        return ResponseEntity.ok(userService.getUserByEmail(email));
     }
 
     @PutMapping("/profile")
-    public ResponseEntity<?> updateUser(@RequestBody User updatedUser,
-                                      Authentication authentication) {
-        try {
-            String currentUserEmail = authentication.getName();
-            User user = userService.updateUser(currentUserEmail, updatedUser);
-            return ResponseEntity.ok(user);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Error: " + e.getMessage());
-        }
+    @Operation(summary = "Update the authenticated user's profile fields")
+    public ResponseEntity<UserResponse> updateUser(@Valid @RequestBody UpdateProfileRequest updatedUser,
+                                                   Authentication authentication) {
+        return ResponseEntity.ok(userService.updateUser(authentication.getName(), updatedUser));
     }
 
     @PostMapping("/follow/{email}")
-    public ResponseEntity<?> followUser(@PathVariable String email, 
-                                      Authentication authentication) {
-        try {
-            String followerEmail = authentication.getName();
-            User user = userService.followUser(followerEmail, email);
-            return ResponseEntity.ok(user);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Error: " + e.getMessage());
-        }
+    @Operation(summary = "Follow another user by email")
+    public ResponseEntity<UserResponse> followUser(@PathVariable String email, Authentication authentication) {
+        return ResponseEntity.ok(userService.followUser(authentication.getName(), email));
     }
 
     @DeleteMapping("/follow/{email}")
-    public ResponseEntity<?> unfollowUser(@PathVariable String email, 
-                                        Authentication authentication) {
-        try {
-            String followerEmail = authentication.getName();
-            User user = userService.unfollowUser(followerEmail, email);
-            return ResponseEntity.ok(user);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Error: " + e.getMessage());
-        }
+    @Operation(summary = "Unfollow a user by email")
+    public ResponseEntity<UserResponse> unfollowUser(@PathVariable String email, Authentication authentication) {
+        return ResponseEntity.ok(userService.unfollowUser(authentication.getName(), email));
     }
 
     @GetMapping("/search")
-    public ResponseEntity<?> searchUsers(@RequestParam String query) {
-        try {
-            List<User> users = userService.searchUsers(query);
-            return ResponseEntity.ok(users);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body("Error: " + e.getMessage());
-        }
+    @Operation(summary = "Search active users by username or display name")
+    public ResponseEntity<List<UserResponse>> searchUsers(@RequestParam String query) {
+        return ResponseEntity.ok(userService.searchUsers(query));
     }
 }

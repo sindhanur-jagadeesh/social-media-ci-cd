@@ -3,107 +3,100 @@ package com.socialmedia.service;
 import com.socialmedia.dto.AuthResponse;
 import com.socialmedia.dto.LoginRequest;
 import com.socialmedia.dto.SignupRequest;
+import com.socialmedia.dto.UserResponse;
+import com.socialmedia.exception.ApiException;
 import com.socialmedia.model.User;
 import com.socialmedia.repository.UserRepository;
 import com.socialmedia.security.JwtUtils;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Optional;
+import java.util.Locale;
 
 @Service
 public class AuthService {
 
-    @Autowired
-    private UserRepository userRepository;
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+    private static final String DEFAULT_AVATAR =
+            "https://images.pexels.com/photos/220453/pexels-photo-220453.jpeg?auto=compress&cs=tinysrgb&w=150";
 
-    @Autowired
-    private PasswordEncoder passwordEncoder;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtUtils jwtUtils;
 
-    @Autowired
-    private JwtUtils jwtUtils;
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtUtils jwtUtils) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtUtils = jwtUtils;
+    }
 
-    public AuthResponse authenticateUser(LoginRequest loginRequest) throws Exception {
-        Optional<User> userOptional = userRepository.findByEmail(loginRequest.getEmail());
-        
-        if (userOptional.isEmpty()) {
-            throw new Exception("User not found with email: " + loginRequest.getEmail());
-        }
+    @Transactional(readOnly = true)
+    public AuthResponse authenticateUser(LoginRequest loginRequest) {
+        String email = normalizeEmail(loginRequest.getEmail());
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
 
-        User user = userOptional.get();
-        
         if (!user.isActive()) {
-            throw new Exception("Account is deactivated. Please contact administrator.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "Account is deactivated. Please contact administrator.");
         }
 
         if (!passwordEncoder.matches(loginRequest.getPassword(), user.getPassword())) {
-            throw new Exception("Invalid password");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
 
-        // Generate JWT token with email as the subject
         String jwt = jwtUtils.generateJwtToken(user.getEmail());
-        
-        // Remove password from response
-        user.setPassword(null);
-        
-        return new AuthResponse(jwt, user);
+        return new AuthResponse(jwt, UserResponse.from(user));
     }
 
-    public AuthResponse registerUser(SignupRequest signUpRequest) throws Exception {
-        if (userRepository.existsByUsername(signUpRequest.getUsername())) {
-            throw new Exception("Username is already taken!");
+    @Transactional
+    public AuthResponse registerUser(SignupRequest signUpRequest) {
+        String username = signUpRequest.getUsername().trim();
+        String email = normalizeEmail(signUpRequest.getEmail());
+
+        if (userRepository.existsByUsername(username)) {
+            throw new ApiException(HttpStatus.CONFLICT, "Username is already taken");
         }
 
-        if (userRepository.existsByEmail(signUpRequest.getEmail())) {
-            throw new Exception("Email is already in use!");
+        if (userRepository.existsByEmail(email)) {
+            throw new ApiException(HttpStatus.CONFLICT, "Email is already in use");
         }
 
-        // Create new user account
         User user = new User();
-        user.setUsername(signUpRequest.getUsername());
-        user.setDisplayName(signUpRequest.getDisplayName());
-        user.setEmail(signUpRequest.getEmail());
+        user.setUsername(username);
+        user.setDisplayName(signUpRequest.getDisplayName().trim());
+        user.setEmail(email);
         user.setPassword(passwordEncoder.encode(signUpRequest.getPassword()));
-
-        // Set default avatar
-        user.setAvatar("https://images.pexels.com/photos/220453/pexels-photo-220453.jpeg?auto=compress&cs=tinysrgb&w=150");
+        user.setAvatar(DEFAULT_AVATAR);
         user.setBio("New member of this community");
 
         User savedUser = userRepository.save(user);
-        
-        // Generate JWT token with email as the subject
         String jwt = jwtUtils.generateJwtToken(savedUser.getEmail());
-        
-        // Remove password from response
-        savedUser.setPassword(null);
-        
-        return new AuthResponse(jwt, savedUser);
+        log.info("Registered new user id={}", savedUser.getId());
+
+        return new AuthResponse(jwt, UserResponse.from(savedUser));
     }
 
-    public User getCurrentUser(String token) throws Exception {
-        try {
-            String jwt = token.replace("Bearer ", "");
-            String userEmail = jwtUtils.getUserIdFromJwtToken(jwt);
-            
-            if (userEmail == null || userEmail.trim().isEmpty()) {
-                throw new Exception("Invalid token: no email found");
-            }
-            
-            Optional<User> userOptional = userRepository.findByEmail(userEmail);
-            if (userOptional.isEmpty()) {
-                throw new Exception("User not found with email: " + userEmail);
-            }
-
-            User user = userOptional.get();
-            if (!user.isActive()) {
-                throw new Exception("Account is deactivated");
-            }
-            
-            user.setPassword(null); // Remove password from response
-            return user;
-        } catch (Exception e) {
-            throw new Exception("Failed to get current user: " + e.getMessage());
+    @Transactional(readOnly = true)
+    public UserResponse getCurrentUserByEmail(String userEmail) {
+        if (userEmail == null || userEmail.isBlank()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication required");
         }
+
+        User user = userRepository.findByEmail(normalizeEmail(userEmail))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+
+        if (!user.isActive()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Account is deactivated");
+        }
+
+        return UserResponse.from(user);
+    }
+
+    private String normalizeEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 }

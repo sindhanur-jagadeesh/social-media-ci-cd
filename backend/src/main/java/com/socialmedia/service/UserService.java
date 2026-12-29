@@ -1,69 +1,73 @@
 package com.socialmedia.service;
 
+import com.socialmedia.dto.UpdateProfileRequest;
+import com.socialmedia.dto.UserResponse;
+import com.socialmedia.exception.ApiException;
 import com.socialmedia.model.User;
 import com.socialmedia.repository.UserRepository;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
+import java.util.Locale;
 
 @Service
 public class UserService {
 
-    @Autowired
-    private UserRepository userRepository;
+    private final UserRepository userRepository;
 
-    public List<User> getAllUsers() {
-        List<User> users = userRepository.findAllActiveUsers();
-        // Remove passwords from response
-        users.forEach(user -> user.setPassword(null));
-        return users;
+    public UserService(UserRepository userRepository) {
+        this.userRepository = userRepository;
     }
 
-    public Optional<User> getUserById(String id) {
+    @Transactional(readOnly = true)
+    public List<UserResponse> getAllUsers() {
+        return userRepository.findAllActiveUsers().stream()
+                .map(UserResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public UserResponse getUserById(String id) {
+        Long parsedId;
         try {
-            Optional<User> userOptional = userRepository.findById(Long.valueOf(id));
-            if (userOptional.isPresent()) {
-                User user = userOptional.get();
-                user.setPassword(null); // Remove password
-                return Optional.of(user);
-            }
+            parsedId = Long.valueOf(id);
         } catch (NumberFormatException e) {
-            System.err.println("Invalid user ID format: " + id);
-        }
-        return Optional.empty();
-    }
-
-    public Optional<User> getUserByEmail(String email) {
-        Optional<User> userOptional = userRepository.findByEmail(email);
-        if (userOptional.isPresent()) {
-            User user = userOptional.get();
-            user.setPassword(null); // Remove password
-            return Optional.of(user);
-        }
-        return Optional.empty();
-    }
-
-    public List<User> searchUsers(String query) {
-        List<User> users = userRepository.searchUsers(query);
-        // Remove passwords from response
-        users.forEach(user -> user.setPassword(null));
-        return users;
-    }
-
-    public User updateUser(String userEmail, User updatedUser) throws Exception {
-        Optional<User> userOptional = userRepository.findByEmail(userEmail);
-        if (userOptional.isEmpty()) {
-            throw new Exception("User not found");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid user ID format");
         }
 
-        User user = userOptional.get();
-        
-        // Update allowed fields
+        User user = userRepository.findById(parsedId)
+                .filter(User::isActive)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        return UserResponse.from(user);
+    }
+
+    @Transactional(readOnly = true)
+    public UserResponse getUserByEmail(String email) {
+        User user = userRepository.findByEmail(normalizeEmail(email))
+                .filter(User::isActive)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        return UserResponse.from(user);
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserResponse> searchUsers(String query) {
+        if (query == null || query.trim().isEmpty()) {
+            return List.of();
+        }
+        return userRepository.searchUsers(query.trim()).stream()
+                .map(UserResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public UserResponse updateUser(String userEmail, UpdateProfileRequest updatedUser) {
+        User user = userRepository.findByEmail(normalizeEmail(userEmail))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+
         if (updatedUser.getDisplayName() != null && !updatedUser.getDisplayName().trim().isEmpty()) {
-            user.setDisplayName(updatedUser.getDisplayName());
+            user.setDisplayName(updatedUser.getDisplayName().trim());
         }
         if (updatedUser.getBio() != null) {
             user.setBio(updatedUser.getBio());
@@ -84,55 +88,56 @@ public class UserService {
             user.setBirthDate(updatedUser.getBirthDate());
         }
 
-        user.setLastModified(LocalDateTime.now());
         User savedUser = userRepository.save(user);
-        savedUser.setPassword(null); // Remove password from response
-        return savedUser;
+        return UserResponse.from(savedUser);
     }
 
-    public User followUser(String followerEmail, String followeeEmail) throws Exception {
-        Optional<User> followerOptional = userRepository.findByEmail(followerEmail);
-        Optional<User> followeeOptional = userRepository.findByEmail(followeeEmail);
+    @Transactional
+    public UserResponse followUser(String followerEmail, String followeeEmail) {
+        String normalizedFollower = normalizeEmail(followerEmail);
+        String normalizedFollowee = normalizeEmail(followeeEmail);
 
-        if (followerOptional.isEmpty() || followeeOptional.isEmpty()) {
-            throw new Exception("User not found");
+        if (normalizedFollower.equals(normalizedFollowee)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Users cannot follow themselves");
         }
 
-        User follower = followerOptional.get();
-        User followee = followeeOptional.get();
+        User follower = userRepository.findByEmail(normalizedFollower)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Current user not found"));
+        User followee = userRepository.findByEmail(normalizedFollowee)
+                .filter(User::isActive)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User to follow not found"));
 
         if (!follower.getFollowing().contains(followee.getId())) {
             follower.getFollowing().add(followee.getId());
             followee.setFollowers(followee.getFollowers() + 1);
-            
             userRepository.save(follower);
             userRepository.save(followee);
         }
 
-        followee.setPassword(null);
-        return followee;
+        return UserResponse.from(followee);
     }
 
-    public User unfollowUser(String followerEmail, String followeeEmail) throws Exception {
-        Optional<User> followerOptional = userRepository.findByEmail(followerEmail);
-        Optional<User> followeeOptional = userRepository.findByEmail(followeeEmail);
+    @Transactional
+    public UserResponse unfollowUser(String followerEmail, String followeeEmail) {
+        String normalizedFollower = normalizeEmail(followerEmail);
+        String normalizedFollowee = normalizeEmail(followeeEmail);
 
-        if (followerOptional.isEmpty() || followeeOptional.isEmpty()) {
-            throw new Exception("User not found");
-        }
-
-        User follower = followerOptional.get();
-        User followee = followeeOptional.get();
+        User follower = userRepository.findByEmail(normalizedFollower)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Current user not found"));
+        User followee = userRepository.findByEmail(normalizedFollowee)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User to unfollow not found"));
 
         if (follower.getFollowing().contains(followee.getId())) {
             follower.getFollowing().remove(followee.getId());
             followee.setFollowers(Math.max(0, followee.getFollowers() - 1));
-            
             userRepository.save(follower);
             userRepository.save(followee);
         }
 
-        followee.setPassword(null);
-        return followee;
+        return UserResponse.from(followee);
+    }
+
+    private String normalizeEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 }
