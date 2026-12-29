@@ -1,0 +1,26 @@
+---
+- name: Remove Social Media Application resources from Kubernetes
+  hosts: local
+  gather_facts: false
+
+  vars:
+    k8s_namespace: "{{ lookup('env', 'K8S_NAMESPACE') | default('social-media', true) }}"
+    k8s_manifests_dir: "{{ playbook_dir }}/../k8s"
+    delete_namespace: false
+
+  tasks:
+    - name: Delete frontend, backend, mysql, and configmap manifests
+      ansible.builtin.command: kubectl delete -f {{ k8s_manifests_dir }}/{{ item }} --ignore-not-found=true
+      loop:
+        - frontend.yaml
+        - backend.yaml
+        - mysql.yaml
+        - configmap.yaml
+      register: del_result
+      changed_when: "'deleted' in del_result.stdout"
+
+    - name: Optionally delete namespace (also removes PVCs)
+      ansible.builtin.command: kubectl delete namespace {{ k8s_namespace }} --ignore-not-found=true
+      when: delete_namespace | bool
+      register: ns_del_result
+      changed_when: "'deleted' in ns_del_result.stdout"

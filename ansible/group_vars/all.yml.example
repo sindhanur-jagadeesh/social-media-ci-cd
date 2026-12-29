@@ -1,0 +1,13 @@
+# Copy to ansible/group_vars/all.yml (gitignored) or encrypt with ansible-vault.
+# Sensitive values can also be supplied via environment variables:
+#   MYSQL_USER, MYSQL_PASSWORD, MYSQL_ROOT_PASSWORD, JWT_SECRET
+
+k8s_namespace: social-media
+k8s_manifests_dir: "{{ playbook_dir }}/../k8s"
+create_secret: true
+wait_for_rollout: true
+rollout_timeout: "180s"
+
+# Override with pinned commit SHA tags when desired
+backend_image: "sindhanurjagadeesh24/socialmedia-backend:latest"
+frontend_image: "sindhanurjagadeesh24/socialmedia-frontend:latest"

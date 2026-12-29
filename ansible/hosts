@@ -1,2 +1,6 @@
 [local]
 localhost ansible_connection=local
+
+# Example remote cluster host (configure SSH key auth; never store passwords here):
+# [k8s_controllers]
+# controller-1 ansible_host=<host-ip> ansible_user=<ssh-user>
