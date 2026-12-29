@@ -30,7 +30,9 @@ services:
       db:
         condition: service_healthy
     environment:
-      SERVER_PORT: ${SERVER_PORT:-8081}
+      # Internal container port is fixed at 8081 to match Dockerfile, healthcheck, and Nginx proxy_pass.
+      # Customize the published host port via BACKEND_PORT in .env.
+      SERVER_PORT: "8081"
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       SPRING_DATASOURCE_URL: jdbc:mysql://db:3306/${MYSQL_DATABASE:-s_m}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:?Set MYSQL_USER in .env}
@@ -41,7 +43,7 @@ services:
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,https://localhost:3000}
     ports:
-      - "8081:8081"
+      - "127.0.0.1:${BACKEND_PORT:-8081}:8081"
     networks:
       - app-net
     healthcheck:
@@ -62,7 +64,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-3000}:8080"
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
     networks:
       - app-net
     healthcheck:

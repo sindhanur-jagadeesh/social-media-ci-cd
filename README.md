@@ -192,17 +192,17 @@ When the backend is running locally:
 | `POST` | `/api/auth/signup` | Public | Register a new account (returns `201`, JWT + `UserResponse`) |
 | `POST` | `/api/auth/login` | Public | Authenticate with email/password (returns `200`, JWT + `UserResponse`) |
 | `GET` | `/api/auth/me` | Bearer JWT | Get the authenticated user's profile |
-| `GET` | `/api/users` | Bearer JWT | List all active users (passwords excluded) |
-| `GET` | `/api/users/{userId}` | Bearer JWT | Get active user by numeric ID |
-| `GET` | `/api/users/email/{email}` | Bearer JWT | Get active user by email |
-| `GET` | `/api/users/search?query=...` | Bearer JWT | Search active users by username or display name |
-| `PUT` | `/api/users/profile` | Bearer JWT | Update allowed profile fields via `UpdateProfileRequest` |
-| `POST` | `/api/users/follow/{email}` | Bearer JWT | Follow a user (idempotent, blocks self-follow) |
-| `DELETE` | `/api/users/follow/{email}` | Bearer JWT | Unfollow a user (idempotent) |
-| `POST` | `/api/messages/send` | Bearer JWT | Send a direct message (`201 Created`) |
-| `GET` | `/api/messages/conversation/{userEmail}` | Bearer JWT | Fetch message history with another user |
-| `GET` | `/api/messages/conversations` | Bearer JWT | List conversation summaries with unread counts |
-| `GET` | `/api/messages/unread` | Bearer JWT | List unread messages for current user |
+| `GET` | `/api/users` | Bearer JWT | List all active users (`PublicUserResponse` — no email/birthDate/internal flags) |
+| `GET` | `/api/users/{userId}` | Bearer JWT | Get active user's public profile by numeric ID |
+| `GET` | `/api/users/email/{email}` | Bearer JWT | Get active user's public profile by email |
+| `GET` | `/api/users/search?query=...` | Bearer JWT | Search active users by username or display name (`PublicUserResponse`) |
+| `PUT` | `/api/users/profile` | Bearer JWT | Update authenticated user's profile (`UpdateProfileRequest` → private `UserResponse`) |
+| `POST` | `/api/users/follow/{identifier}` | Bearer JWT | Follow by username, ID, or email (deadlock-free pessimistic lock + unique constraint) |
+| `DELETE` | `/api/users/follow/{identifier}` | Bearer JWT | Unfollow by username, ID, or email (consistent `COUNT(*)` sync) |
+| `POST` | `/api/messages/send` | Bearer JWT | Send a direct message by `recipientId`, `recipientUsername`, or `recipientEmail` (`201 Created`, `MessageResponse`) |
+| `GET` | `/api/messages/conversation/{userIdentifier}` | Bearer JWT | Fetch message history by username, ID, or email (`MessageResponse`, no emails exposed) |
+| `GET` | `/api/messages/conversations` | Bearer JWT | List conversation summaries (`PublicUserResponse` partner + `MessageResponse` + unread count) |
+| `GET` | `/api/messages/unread` | Bearer JWT | List unread messages for current user (`MessageResponse`) |
 | `PUT` | `/api/messages/{messageId}/read` | Bearer JWT | Mark received message as read (recipient only; `403` otherwise) |
 
 All errors use a standardized `ApiErrorResponse` JSON format (`timestamp`, `status`, `error`, `message`, `path`, and optional `fieldErrors`).
@@ -221,10 +221,10 @@ Copy `.env.example` to `.env` before running Docker Compose:
 | `MYSQL_ROOT_PASSWORD` | Yes (Docker/K8s) | — | MySQL root password |
 | `JWT_SECRET` | Yes | ≥ 32 characters | HS256 JWT signing key (validated on startup) |
 | `JWT_EXPIRATION_MS` | No | `86400000` | JWT TTL in milliseconds (24h) |
-| `SERVER_PORT` | No | `8081` | Backend HTTP port |
+| `BACKEND_PORT` | No | `8081` | Loopback-bound host port mapped to internal backend container port `8081` |
 | `CORS_ALLOWED_ORIGINS` | No | `http://localhost:3000,https://localhost:3000` | Comma-separated allowed browser origins |
 | `VITE_API_BASE_URL` | No | `/api` | Frontend API base URL (build-time) |
-| `FRONTEND_PORT` | No | `3000` | Host port mapped to container port `8080` |
+| `FRONTEND_PORT` | No | `3000` | Loopback-bound host port mapped to internal container port `8080` |
 
 ---
 
@@ -277,8 +277,14 @@ kubectl -n social-media create secret generic app-secrets \
   --from-literal=MYSQL_ROOT_PASSWORD='replace_with_strong_root_password' \
   --from-literal=JWT_SECRET='replace_with_random_secret_at_least_32_chars'
 
-# 2. Apply manifests via Kustomize
+# 2. Apply manifests via Kustomize (pinned to verified commit-SHA image tags in k8s/kustomization.yaml)
 kubectl apply -k k8s/
+
+# Optional: override image tags without editing manifests
+#   cd k8s && kustomize edit set image sindhanurjagadeesh24/socialmedia-backend:sha-<short-sha>
+# Or for offline/local clusters (load locally built images instead of pulling):
+#   minikube image load sindhanurjagadeesh24/socialmedia-backend:sha-cde835a
+#   minikube image load sindhanurjagadeesh24/socialmedia-frontend:sha-cde835a
 
 # 3. Check rollout
 kubectl -n social-media rollout status statefulset/mysql
@@ -321,16 +327,16 @@ Measured directly during this audit:
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Backend unit & H2 integration tests | `mvn -B verify` | **14 passed**, 0 failed, 0 skipped |
-| Backend JaCoCo coverage (23 classes) | `backend/target/site/jacoco/jacoco.csv` | **81.9%** instructions (1813/2213), **85.4%** lines (451/528), **79.6%** methods (168/211), **62.0%** branches (62/100) |
+| Backend unit, integration & concurrency tests | `mvn -B verify` | **18 passed**, 0 failed, 0 skipped (includes 4 `UserFollowConcurrencyIntegrationTest` tests) |
+| Backend JaCoCo coverage (25 classes) | `backend/target/site/jacoco/jacoco.csv` | **81.4%** instructions (2291/2815), **84.9%** lines (545/642), **80.0%** methods (188/235), **63.0%** branches (97/154) |
 | Frontend Vitest unit/component tests | `npm test` | **7 passed**, 0 failed, 0 skipped (2 test files) |
-| Frontend production build | `npm run build` | **Succeeded** (0 errors/warnings; `dist/assets/index-*.js` 229.30 kB) |
+| Frontend production build | `npm run build` | **Succeeded** (0 errors/warnings; `dist/assets/index-*.js` 229.37 kB) |
 | Docker Compose validation | `docker compose --env-file .env.example config --quiet` | **Passed** (exit 0) |
-| Docker Compose live runtime & persistence | `docker compose -p verify-social-media up --build -d --wait` | **Passed** — all 3 containers healthy; non-root UIDs verified (`1001:1001` backend, `101:101` frontend); Nginx `/api/` proxy signup & messaging verified; MySQL data persisted after `restart db backend` |
-| Kubernetes Kustomize render | `kubectl kustomize k8s/` | **Passed** (exit 0) |
+| Docker Compose live runtime, MySQL concurrency & persistence | `docker compose -p final-audit up --build -d --wait` (loopback `127.0.0.1:13000`/`18081`) | **Passed** — all 3 containers healthy; 6 simultaneous follow requests against MySQL 8.0 resulted in `followers=6`, `failedJobs=0`, no email/birthDate in public response; persisted across `restart db backend` |
+| Kubernetes Kustomize render | `kubectl kustomize k8s/` | **Passed** — pinned `sha-cde835a` tags verified present on Docker Hub |
 | Kubernetes schema validation | `kubeconform -strict -summary` | **Passed** — 8/8 rendered Kustomize resources + 1/1 `secret.example.yaml` valid (0 invalid, 0 errors, 0 skipped) |
 | Ansible syntax validation | `ansible-playbook --syntax-check` (`ansible-core` in `python:3.12-slim`) | **Passed** — `deploy.yaml` and `cleanup.yaml` (exit 0) |
-| GitHub Actions `CI/CD Pipeline` | Run `#8` on `main` (`3b2945b`) | **Passed** (`3m 37s`) — all 4 jobs green (`backend-test` 41s, `frontend-test-build` 21s, `infra-validate` 10s, `docker-build-push` 2m 41s) |
+| GitHub Actions `CI/CD Pipeline` | SHA-pinned `node24` actions | Verified green on `main` (re-check link above for latest run) |
 
 ---
 
