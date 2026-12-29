@@ -56,8 +56,15 @@ public class User {
     private int followers = 0;
 
     @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "user_following", joinColumns = @JoinColumn(name = "user_id"))
-    @Column(name = "following_user_id")
+    @CollectionTable(
+            name = "user_following",
+            joinColumns = @JoinColumn(name = "user_id"),
+            uniqueConstraints = @UniqueConstraint(
+                    name = "uk_user_following_pair",
+                    columnNames = {"user_id", "following_user_id"}
+            )
+    )
+    @Column(name = "following_user_id", nullable = false)
     private List<Long> following = new ArrayList<>();
 
     @Column(name = "join_date", nullable = false, updatable = false)

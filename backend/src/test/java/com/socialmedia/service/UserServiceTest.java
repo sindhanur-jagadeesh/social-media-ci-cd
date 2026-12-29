@@ -1,5 +1,6 @@
 package com.socialmedia.service;
 
+import com.socialmedia.dto.PublicUserResponse;
 import com.socialmedia.dto.UpdateProfileRequest;
 import com.socialmedia.dto.UserResponse;
 import com.socialmedia.exception.ApiException;
@@ -41,25 +42,33 @@ class UserServiceTest {
 
     @Test
     void followAndUnfollowAreIdempotentAndPreservePassword() {
-        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(alice));
-        when(userRepository.findByEmail("bob@example.com")).thenReturn(Optional.of(bob));
+        when(userRepository.findIdByEmailIgnoreCase("alice@example.com")).thenReturn(Optional.of(1L));
+        when(userRepository.findIdByEmailIgnoreCase("bob@example.com")).thenReturn(Optional.of(2L));
+        when(userRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(alice));
+        when(userRepository.findByIdForUpdate(2L)).thenReturn(Optional.of(bob));
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.countFollowers(2L)).thenReturn(1L, 1L, 0L);
 
-        UserResponse afterFollow = userService.followUser("alice@example.com", "bob@example.com");
+        PublicUserResponse afterFollow = userService.followUser("alice@example.com", "bob@example.com");
         assertThat(afterFollow.followers()).isEqualTo(1);
         assertThat(alice.getFollowing()).containsExactly(2L);
         assertThat(bob.getPassword()).isEqualTo("pw2");
 
         // Second follow should not double increment
-        UserResponse afterDuplicateFollow = userService.followUser("alice@example.com", "bob@example.com");
+        PublicUserResponse afterDuplicateFollow = userService.followUser("alice@example.com", "bob@example.com");
         assertThat(afterDuplicateFollow.followers()).isEqualTo(1);
+        assertThat(alice.getFollowing()).containsExactly(2L);
 
-        UserResponse afterUnfollow = userService.unfollowUser("alice@example.com", "bob@example.com");
+        PublicUserResponse afterUnfollow = userService.unfollowUser("alice@example.com", "bob@example.com");
         assertThat(afterUnfollow.followers()).isEqualTo(0);
         assertThat(alice.getFollowing()).isEmpty();
     }
 
     @Test
     void preventSelfFollowAndRejectInvalidId() {
+        when(userRepository.findIdByEmailIgnoreCase("alice@example.com")).thenReturn(Optional.of(1L));
+        when(userRepository.findIdByEmailIgnoreCase("ALICE@example.com")).thenReturn(Optional.of(1L));
+
         assertThatThrownBy(() -> userService.followUser("alice@example.com", "ALICE@example.com"))
                 .isInstanceOf(ApiException.class)
                 .extracting(ex -> ((ApiException) ex).getStatus())

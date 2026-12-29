@@ -60,8 +60,19 @@ class SocialMediaApiIntegrationTest {
         return objectMapper.readTree(body).get("token").asText();
     }
 
+    private void assertNoPrivateAccountFields(String jsonBody) {
+        assertThat(jsonBody)
+                .doesNotContain("\"password\"")
+                .doesNotContain("\"email\"")
+                .doesNotContain("\"birthDate\"")
+                .doesNotContain("\"lastModified\"")
+                .doesNotContain("\"active\"")
+                .doesNotContain("\"senderEmail\"")
+                .doesNotContain("\"recipientEmail\"");
+    }
+
     @Test
-    void fullAuthProfileFollowAndMessagingWorkflow() throws Exception {
+    void fullAuthProfileFollowAndMessagingWorkflowWithPrivacyGuards() throws Exception {
         // 1. Unauthenticated protected request returns 401
         mockMvc.perform(get("/api/users"))
                 .andExpect(status().isUnauthorized())
@@ -78,53 +89,72 @@ class SocialMediaApiIntegrationTest {
                                 new SignupRequest("alice_dev", "Alice 2", "alice2@example.com", "password123"))))
                 .andExpect(status().isConflict());
 
-        // 4. Login works and password is never returned
+        // 4. Login works and password is never returned; own account retains email
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest("alice@example.com", "password123"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.user.email").value("alice@example.com"))
                 .andReturn();
         assertThat(loginResult.getResponse().getContentAsString()).doesNotContain("password");
 
-        // 5. /api/auth/me works with Bearer token
-        mockMvc.perform(get("/api/auth/me")
-                        .header("Authorization", "Bearer " + aliceToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.username").value("alice_dev"));
-
-        // 6. Update profile updates allowed fields
+        // 5. Private self endpoints (/me & /users/profile) keep birthDate and email for the owner
         UpdateProfileRequest profileUpdate = new UpdateProfileRequest();
         profileUpdate.setBio("Spring Boot & Kubernetes");
         profileUpdate.setLocation("India");
-        mockMvc.perform(put("/api/users/profile")
+        profileUpdate.setBirthDate("1998-05-10");
+        MvcResult updateResult = mockMvc.perform(put("/api/users/profile")
                         .header("Authorization", "Bearer " + aliceToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(profileUpdate)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.bio").value("Spring Boot & Kubernetes"));
+                .andExpect(jsonPath("$.bio").value("Spring Boot & Kubernetes"))
+                .andExpect(jsonPath("$.birthDate").value("1998-05-10"))
+                .andExpect(jsonPath("$.email").value("alice@example.com"))
+                .andReturn();
+        assertThat(updateResult.getResponse().getContentAsString()).doesNotContain("password");
 
-        // 7. Follow and unfollow
-        mockMvc.perform(post("/api/users/follow/bob@example.com")
+        mockMvc.perform(get("/api/auth/me")
                         .header("Authorization", "Bearer " + aliceToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.followers").value(1));
+                .andExpect(jsonPath("$.username").value("alice_dev"))
+                .andExpect(jsonPath("$.email").value("alice@example.com"))
+                .andExpect(jsonPath("$.birthDate").value("1998-05-10"));
 
-        // 8. User list never leaks password hashes
+        // 6. User discovery & search return PublicUserResponse ONLY (no email/birthDate/lastModified/active/password)
         MvcResult usersResult = mockMvc.perform(get("/api/users")
-                        .header("Authorization", "Bearer " + aliceToken))
+                        .header("Authorization", "Bearer " + bobToken))
                 .andExpect(status().isOk())
                 .andReturn();
-        assertThat(usersResult.getResponse().getContentAsString()).doesNotContain("password");
+        assertNoPrivateAccountFields(usersResult.getResponse().getContentAsString());
 
-        // 9. Send message and verify conversation + ownership check on mark-read
+        MvcResult searchResult = mockMvc.perform(get("/api/users/search?query=alice")
+                        .header("Authorization", "Bearer " + bobToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].username").value("alice_dev"))
+                .andReturn();
+        assertNoPrivateAccountFields(searchResult.getResponse().getContentAsString());
+
+        // 7. Follow and unfollow by username return PublicUserResponse
+        MvcResult followResult = mockMvc.perform(post("/api/users/follow/bob_ops")
+                        .header("Authorization", "Bearer " + aliceToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.followers").value(1))
+                .andReturn();
+        assertNoPrivateAccountFields(followResult.getResponse().getContentAsString());
+
+        // 8. Send message by username returns MessageResponse (no emails leaked)
         MvcResult sendResult = mockMvc.perform(post("/api/messages/send")
                         .header("Authorization", "Bearer " + aliceToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new MessageRequest("bob@example.com", "Hey Bob!"))))
+                        .content(objectMapper.writeValueAsString(MessageRequest.toUsername("bob_ops", "Hey Bob!"))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.content").value("Hey Bob!"))
+                .andExpect(jsonPath("$.senderUsername").value("alice_dev"))
+                .andExpect(jsonPath("$.recipientUsername").value("bob_ops"))
                 .andReturn();
+        assertNoPrivateAccountFields(sendResult.getResponse().getContentAsString());
 
         JsonNode sentJson = objectMapper.readTree(sendResult.getResponse().getContentAsString());
         long messageId = sentJson.get("id").asLong();
@@ -140,17 +170,25 @@ class SocialMediaApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        // Conversation list returns partner without password
+        // Conversation list returns PublicUserResponse partner + MessageResponse without private fields
         MvcResult conversationsResult = mockMvc.perform(get("/api/messages/conversations")
                         .header("Authorization", "Bearer " + bobToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.conversations[0].partner.email").value("alice@example.com"))
+                .andExpect(jsonPath("$.conversations[0].partner.username").value("alice_dev"))
                 .andExpect(jsonPath("$.conversations[0].unreadCount").value(0))
                 .andReturn();
-        assertThat(conversationsResult.getResponse().getContentAsString()).doesNotContain("password");
+        assertNoPrivateAccountFields(conversationsResult.getResponse().getContentAsString());
 
-        // Unfollow restores follower count to 0
-        mockMvc.perform(delete("/api/users/follow/bob@example.com")
+        // Conversation thread by username returns MessageResponse without private fields
+        MvcResult threadResult = mockMvc.perform(get("/api/messages/conversation/alice_dev")
+                        .header("Authorization", "Bearer " + bobToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].content").value("Hey Bob!"))
+                .andReturn();
+        assertNoPrivateAccountFields(threadResult.getResponse().getContentAsString());
+
+        // Unfollow by username restores follower count to 0
+        mockMvc.perform(delete("/api/users/follow/bob_ops")
                         .header("Authorization", "Bearer " + aliceToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.followers").value(0));

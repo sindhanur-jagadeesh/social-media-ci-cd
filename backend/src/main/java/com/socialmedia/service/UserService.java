@@ -1,5 +1,6 @@
 package com.socialmedia.service;
 
+import com.socialmedia.dto.PublicUserResponse;
 import com.socialmedia.dto.UpdateProfileRequest;
 import com.socialmedia.dto.UserResponse;
 import com.socialmedia.exception.ApiException;
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 @Service
 public class UserService {
@@ -22,14 +24,14 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public List<UserResponse> getAllUsers() {
+    public List<PublicUserResponse> getAllUsers() {
         return userRepository.findAllActiveUsers().stream()
-                .map(UserResponse::from)
+                .map(PublicUserResponse::from)
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public UserResponse getUserById(String id) {
+    public PublicUserResponse getUserById(String id) {
         Long parsedId;
         try {
             parsedId = Long.valueOf(id);
@@ -40,24 +42,24 @@ public class UserService {
         User user = userRepository.findById(parsedId)
                 .filter(User::isActive)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
-        return UserResponse.from(user);
+        return PublicUserResponse.from(user);
     }
 
     @Transactional(readOnly = true)
-    public UserResponse getUserByEmail(String email) {
+    public PublicUserResponse getUserByEmail(String email) {
         User user = userRepository.findByEmail(normalizeEmail(email))
                 .filter(User::isActive)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
-        return UserResponse.from(user);
+        return PublicUserResponse.from(user);
     }
 
     @Transactional(readOnly = true)
-    public List<UserResponse> searchUsers(String query) {
+    public List<PublicUserResponse> searchUsers(String query) {
         if (query == null || query.trim().isEmpty()) {
             return List.of();
         }
         return userRepository.searchUsers(query.trim()).stream()
-                .map(UserResponse::from)
+                .map(PublicUserResponse::from)
                 .toList();
     }
 
@@ -93,48 +95,101 @@ public class UserService {
     }
 
     @Transactional
-    public UserResponse followUser(String followerEmail, String followeeEmail) {
-        String normalizedFollower = normalizeEmail(followerEmail);
-        String normalizedFollowee = normalizeEmail(followeeEmail);
+    public PublicUserResponse followUser(String followerEmail, String followeeIdentifier) {
+        Long followerId = userRepository.findIdByEmailIgnoreCase(normalizeEmail(followerEmail))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Current user not found"));
+        Long followeeId = resolveIdByIdentifier(followeeIdentifier)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User to follow not found"));
 
-        if (normalizedFollower.equals(normalizedFollowee)) {
+        if (followerId.equals(followeeId)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Users cannot follow themselves");
         }
 
-        User follower = userRepository.findByEmail(normalizedFollower)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Current user not found"));
-        User followee = userRepository.findByEmail(normalizedFollowee)
-                .filter(User::isActive)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User to follow not found"));
+        // Acquire pessimistic write locks in deterministic ascending ID order BEFORE loading entities
+        // so Hibernate reads fresh state and never deadlocks on mutual follows.
+        User[] locked = lockUsersInOrder(followerId, followeeId);
+        User follower = locked[0];
+        User followee = locked[1];
+
+        if (!followee.isActive()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "User to follow not found");
+        }
 
         if (!follower.getFollowing().contains(followee.getId())) {
             follower.getFollowing().add(followee.getId());
-            followee.setFollowers(followee.getFollowers() + 1);
-            userRepository.save(follower);
-            userRepository.save(followee);
+            userRepository.saveAndFlush(follower);
         }
 
-        return UserResponse.from(followee);
+        int actualFollowers = Math.toIntExact(userRepository.countFollowers(followee.getId()));
+        if (followee.getFollowers() != actualFollowers) {
+            followee.setFollowers(actualFollowers);
+            followee = userRepository.saveAndFlush(followee);
+        }
+
+        return PublicUserResponse.from(followee);
     }
 
     @Transactional
-    public UserResponse unfollowUser(String followerEmail, String followeeEmail) {
-        String normalizedFollower = normalizeEmail(followerEmail);
-        String normalizedFollowee = normalizeEmail(followeeEmail);
-
-        User follower = userRepository.findByEmail(normalizedFollower)
+    public PublicUserResponse unfollowUser(String followerEmail, String followeeIdentifier) {
+        Long followerId = userRepository.findIdByEmailIgnoreCase(normalizeEmail(followerEmail))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Current user not found"));
-        User followee = userRepository.findByEmail(normalizedFollowee)
+        Long followeeId = resolveIdByIdentifier(followeeIdentifier)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User to unfollow not found"));
 
-        if (follower.getFollowing().contains(followee.getId())) {
-            follower.getFollowing().remove(followee.getId());
-            followee.setFollowers(Math.max(0, followee.getFollowers() - 1));
-            userRepository.save(follower);
-            userRepository.save(followee);
+        if (followerId.equals(followeeId)) {
+            User self = userRepository.findById(followerId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Current user not found"));
+            return PublicUserResponse.from(self);
         }
 
-        return UserResponse.from(followee);
+        User[] locked = lockUsersInOrder(followerId, followeeId);
+        User follower = locked[0];
+        User followee = locked[1];
+
+        Long targetId = followee.getId();
+        if (follower.getFollowing().removeIf(id -> id.equals(targetId))) {
+            userRepository.saveAndFlush(follower);
+        }
+
+        int actualFollowers = Math.toIntExact(userRepository.countFollowers(followee.getId()));
+        if (followee.getFollowers() != actualFollowers) {
+            followee.setFollowers(actualFollowers);
+            followee = userRepository.saveAndFlush(followee);
+        }
+
+        return PublicUserResponse.from(followee);
+    }
+
+    private User[] lockUsersInOrder(Long followerId, Long followeeId) {
+        Long firstId = Math.min(followerId, followeeId);
+        Long secondId = Math.max(followerId, followeeId);
+
+        User first = userRepository.findByIdForUpdate(firstId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+        User second = userRepository.findByIdForUpdate(secondId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+
+        return followerId.equals(firstId) ? new User[]{first, second} : new User[]{second, first};
+    }
+
+    Optional<Long> resolveIdByIdentifier(String identifier) {
+        if (identifier == null || identifier.trim().isEmpty()) {
+            return Optional.empty();
+        }
+        String trimmed = identifier.trim();
+        if (trimmed.contains("@")) {
+            return userRepository.findIdByEmailIgnoreCase(trimmed);
+        }
+        Optional<Long> byUsername = userRepository.findIdByUsernameIgnoreCase(trimmed);
+        if (byUsername.isPresent()) {
+            return byUsername;
+        }
+        try {
+            Long parsedId = Long.valueOf(trimmed);
+            return userRepository.existsById(parsedId) ? Optional.of(parsedId) : Optional.empty();
+        } catch (NumberFormatException ignored) {
+            return Optional.empty();
+        }
     }
 
     private String normalizeEmail(String email) {

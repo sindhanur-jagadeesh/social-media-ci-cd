@@ -1,5 +1,6 @@
 package com.socialmedia.controller;
 
+import com.socialmedia.dto.PublicUserResponse;
 import com.socialmedia.dto.UpdateProfileRequest;
 import com.socialmedia.dto.UserResponse;
 import com.socialmedia.service.UserService;
@@ -14,7 +15,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
-@Tag(name = "Users", description = "User profiles, search, and follow relationships")
+@Tag(name = "Users", description = "Public user discovery, profile updates, and follow relationships")
 public class UserController {
 
     private final UserService userService;
@@ -24,45 +25,45 @@ public class UserController {
     }
 
     @GetMapping
-    @Operation(summary = "List all active users")
-    public ResponseEntity<List<UserResponse>> getAllUsers() {
+    @Operation(summary = "List all active users (public profile fields only)")
+    public ResponseEntity<List<PublicUserResponse>> getAllUsers() {
         return ResponseEntity.ok(userService.getAllUsers());
     }
 
     @GetMapping("/{userId}")
-    @Operation(summary = "Get an active user by numeric ID")
-    public ResponseEntity<UserResponse> getUserById(@PathVariable String userId) {
+    @Operation(summary = "Get an active user's public profile by numeric ID")
+    public ResponseEntity<PublicUserResponse> getUserById(@PathVariable String userId) {
         return ResponseEntity.ok(userService.getUserById(userId));
     }
 
     @GetMapping("/email/{email}")
-    @Operation(summary = "Get an active user by email address")
-    public ResponseEntity<UserResponse> getUserByEmail(@PathVariable String email) {
+    @Operation(summary = "Get an active user's public profile by email address")
+    public ResponseEntity<PublicUserResponse> getUserByEmail(@PathVariable String email) {
         return ResponseEntity.ok(userService.getUserByEmail(email));
     }
 
     @PutMapping("/profile")
-    @Operation(summary = "Update the authenticated user's profile fields")
+    @Operation(summary = "Update the authenticated user's private profile fields")
     public ResponseEntity<UserResponse> updateUser(@Valid @RequestBody UpdateProfileRequest updatedUser,
                                                    Authentication authentication) {
         return ResponseEntity.ok(userService.updateUser(authentication.getName(), updatedUser));
     }
 
-    @PostMapping("/follow/{email}")
-    @Operation(summary = "Follow another user by email")
-    public ResponseEntity<UserResponse> followUser(@PathVariable String email, Authentication authentication) {
-        return ResponseEntity.ok(userService.followUser(authentication.getName(), email));
+    @PostMapping("/follow/{identifier}")
+    @Operation(summary = "Follow another user by username, numeric ID, or email")
+    public ResponseEntity<PublicUserResponse> followUser(@PathVariable String identifier, Authentication authentication) {
+        return ResponseEntity.ok(userService.followUser(authentication.getName(), identifier));
     }
 
-    @DeleteMapping("/follow/{email}")
-    @Operation(summary = "Unfollow a user by email")
-    public ResponseEntity<UserResponse> unfollowUser(@PathVariable String email, Authentication authentication) {
-        return ResponseEntity.ok(userService.unfollowUser(authentication.getName(), email));
+    @DeleteMapping("/follow/{identifier}")
+    @Operation(summary = "Unfollow a user by username, numeric ID, or email")
+    public ResponseEntity<PublicUserResponse> unfollowUser(@PathVariable String identifier, Authentication authentication) {
+        return ResponseEntity.ok(userService.unfollowUser(authentication.getName(), identifier));
     }
 
     @GetMapping("/search")
-    @Operation(summary = "Search active users by username or display name")
-    public ResponseEntity<List<UserResponse>> searchUsers(@RequestParam String query) {
+    @Operation(summary = "Search active users by username or display name (public profile fields only)")
+    public ResponseEntity<List<PublicUserResponse>> searchUsers(@RequestParam String query) {
         return ResponseEntity.ok(userService.searchUsers(query));
     }
 }

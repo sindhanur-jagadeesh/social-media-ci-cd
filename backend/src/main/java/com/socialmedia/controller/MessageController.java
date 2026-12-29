@@ -1,7 +1,7 @@
 package com.socialmedia.controller;
 
 import com.socialmedia.dto.MessageRequest;
-import com.socialmedia.model.Message;
+import com.socialmedia.dto.MessageResponse;
 import com.socialmedia.service.MessageService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,22 +26,22 @@ public class MessageController {
     }
 
     @PostMapping("/send")
-    @Operation(summary = "Send a direct message to another user")
-    public ResponseEntity<Message> sendMessage(@Valid @RequestBody MessageRequest messageRequest,
-                                               Authentication authentication) {
-        Message message = messageService.sendMessage(authentication.getName(), messageRequest);
+    @Operation(summary = "Send a direct message by recipient ID, username, or email")
+    public ResponseEntity<MessageResponse> sendMessage(@Valid @RequestBody MessageRequest messageRequest,
+                                                       Authentication authentication) {
+        MessageResponse message = messageService.sendMessage(authentication.getName(), messageRequest);
         return ResponseEntity.status(HttpStatus.CREATED).body(message);
     }
 
-    @GetMapping("/conversation/{userEmail}")
-    @Operation(summary = "Fetch messages between the current user and another user")
-    public ResponseEntity<List<Message>> getConversation(@PathVariable String userEmail,
-                                                         Authentication authentication) {
-        return ResponseEntity.ok(messageService.getConversation(authentication.getName(), userEmail));
+    @GetMapping("/conversation/{userIdentifier}")
+    @Operation(summary = "Fetch messages between the current user and another user (by username, ID, or email)")
+    public ResponseEntity<List<MessageResponse>> getConversation(@PathVariable String userIdentifier,
+                                                                 Authentication authentication) {
+        return ResponseEntity.ok(messageService.getConversation(authentication.getName(), userIdentifier));
     }
 
     @GetMapping("/conversations")
-    @Operation(summary = "List conversation summaries for the current user")
+    @Operation(summary = "List conversation summaries for the current user (public partner profiles)")
     public ResponseEntity<Map<String, Object>> getAllConversations(Authentication authentication) {
         return ResponseEntity.ok(messageService.getAllConversations(authentication.getName()));
     }
@@ -56,7 +56,7 @@ public class MessageController {
 
     @GetMapping("/unread")
     @Operation(summary = "List unread messages for the current user")
-    public ResponseEntity<List<Message>> getUnreadMessages(Authentication authentication) {
+    public ResponseEntity<List<MessageResponse>> getUnreadMessages(Authentication authentication) {
         return ResponseEntity.ok(messageService.getUnreadMessages(authentication.getName()));
     }
 }

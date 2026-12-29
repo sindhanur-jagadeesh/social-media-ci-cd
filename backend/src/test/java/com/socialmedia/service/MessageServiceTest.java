@@ -1,6 +1,7 @@
 package com.socialmedia.service;
 
 import com.socialmedia.dto.MessageRequest;
+import com.socialmedia.dto.MessageResponse;
 import com.socialmedia.exception.ApiException;
 import com.socialmedia.model.Message;
 import com.socialmedia.model.User;
@@ -45,25 +46,33 @@ class MessageServiceTest {
 
     @Test
     void sendMessageSucceedsAndPreventsSelfMessage() {
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(alice));
+        when(userRepository.findByEmailIgnoreCase("alice@example.com")).thenReturn(Optional.of(alice));
+
         assertThatThrownBy(() -> messageService.sendMessage("alice@example.com",
                 new MessageRequest("alice@example.com", "hi me")))
                 .isInstanceOf(ApiException.class)
                 .extracting(ex -> ((ApiException) ex).getStatus())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
 
-        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(alice));
-        when(userRepository.findByEmail("bob@example.com")).thenReturn(Optional.of(bob));
+        when(userRepository.findByUsernameIgnoreCase("bob")).thenReturn(Optional.of(bob));
         when(messageRepository.save(any(Message.class))).thenAnswer(inv -> {
             Message m = inv.getArgument(0);
             m.setId(42L);
             return m;
         });
 
-        Message saved = messageService.sendMessage("alice@example.com",
-                new MessageRequest("BOB@example.com", "  Hello Bob!  "));
-        assertThat(saved.getId()).isEqualTo(42L);
-        assertThat(saved.getRecipientEmail()).isEqualTo("bob@example.com");
-        assertThat(saved.getContent()).isEqualTo("Hello Bob!");
+        MessageResponse saved = messageService.sendMessage("alice@example.com",
+                MessageRequest.toUsername("bob", "  Hello Bob!  "));
+        assertThat(saved.id()).isEqualTo(42L);
+        assertThat(saved.senderUsername()).isEqualTo("alice");
+        assertThat(saved.recipientUsername()).isEqualTo("bob");
+        assertThat(saved.content()).isEqualTo("Hello Bob!");
+
+        assertThatThrownBy(() -> messageService.sendMessage("alice@example.com", new MessageRequest()))
+                .isInstanceOf(ApiException.class)
+                .extracting(ex -> ((ApiException) ex).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test

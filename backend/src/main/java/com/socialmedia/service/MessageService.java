@@ -1,7 +1,8 @@
 package com.socialmedia.service;
 
 import com.socialmedia.dto.MessageRequest;
-import com.socialmedia.dto.UserResponse;
+import com.socialmedia.dto.MessageResponse;
+import com.socialmedia.dto.PublicUserResponse;
 import com.socialmedia.exception.ApiException;
 import com.socialmedia.model.Message;
 import com.socialmedia.model.User;
@@ -27,23 +28,21 @@ public class MessageService {
     }
 
     @Transactional
-    public Message sendMessage(String senderEmail, MessageRequest messageRequest) {
+    public MessageResponse sendMessage(String senderEmail, MessageRequest messageRequest) {
         String normalizedSender = normalizeEmail(senderEmail);
-        String normalizedRecipient = normalizeEmail(messageRequest.getRecipientEmail());
-
-        if (normalizedSender.equals(normalizedRecipient)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot send a message to yourself");
-        }
-
-        userRepository.findByEmail(normalizedSender)
+        User sender = userRepository.findByEmail(normalizedSender)
                 .filter(User::isActive)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Sender not found"));
 
-        userRepository.findByEmail(normalizedRecipient)
+        User recipient = resolveRecipient(messageRequest)
                 .filter(User::isActive)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Recipient not found"));
 
-        Message message = new Message(normalizedSender, normalizedRecipient, messageRequest.getContent().trim());
+        if (sender.getId().equals(recipient.getId())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Cannot send a message to yourself");
+        }
+
+        Message message = new Message(sender.getEmail(), recipient.getEmail(), messageRequest.getContent().trim());
 
         if (messageRequest.getMediaData() != null && !messageRequest.getMediaData().isEmpty()) {
             message.setMediaData(messageRequest.getMediaData());
@@ -51,20 +50,37 @@ public class MessageService {
             message.setMediaFilename(messageRequest.getMediaFilename());
         }
 
-        return messageRepository.save(message);
+        Message saved = messageRepository.save(message);
+        return MessageResponse.from(saved, sender, recipient);
     }
 
     @Transactional(readOnly = true)
-    public List<Message> getConversation(String userEmail1, String userEmail2) {
-        return messageRepository.findConversationBetweenUsers(
-                normalizeEmail(userEmail1),
-                normalizeEmail(userEmail2)
+    public List<MessageResponse> getConversation(String currentUserEmail, String partnerIdentifier) {
+        String normalizedCurrent = normalizeEmail(currentUserEmail);
+        User currentUser = userRepository.findByEmail(normalizedCurrent)
+                .filter(User::isActive)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Current user not found"));
+
+        User partner = resolveUserByIdentifier(partnerIdentifier)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "User not found"));
+
+        List<Message> messages = messageRepository.findConversationBetweenUsers(currentUser.getEmail(), partner.getEmail());
+        Map<String, User> usersByEmail = Map.of(
+                currentUser.getEmail(), currentUser,
+                partner.getEmail(), partner
         );
+        return messages.stream()
+                .map(m -> MessageResponse.from(m, usersByEmail.get(m.getSenderEmail()), usersByEmail.get(m.getRecipientEmail())))
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public Map<String, Object> getAllConversations(String userEmail) {
         String normalizedEmail = normalizeEmail(userEmail);
+        User currentUser = userRepository.findByEmail(normalizedEmail)
+                .filter(User::isActive)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Current user not found"));
+
         List<Message> allMessages = messageRepository.findAllUserMessages(normalizedEmail);
 
         Map<String, List<Message>> conversationMap = new LinkedHashMap<>();
@@ -75,7 +91,6 @@ public class MessageService {
             conversationMap.computeIfAbsent(partnerEmail, k -> new ArrayList<>()).add(message);
         }
 
-        // Batch-load partners in a single query (avoids N+1 lookups)
         Map<String, User> partnersByEmail = conversationMap.isEmpty()
                 ? Map.of()
                 : userRepository.findByEmailIn(conversationMap.keySet()).stream()
@@ -94,17 +109,21 @@ public class MessageService {
                     .filter(m -> !m.isRead() && m.getRecipientEmail().equals(normalizedEmail))
                     .count();
 
+            Message latest = messages.get(0);
+            User sender = latest.getSenderEmail().equals(normalizedEmail) ? currentUser : partner;
+            User recipient = latest.getRecipientEmail().equals(normalizedEmail) ? currentUser : partner;
+
             Map<String, Object> conversation = new LinkedHashMap<>();
-            conversation.put("partner", UserResponse.from(partner));
-            conversation.put("lastMessage", messages.get(0));
+            conversation.put("partner", PublicUserResponse.from(partner));
+            conversation.put("lastMessage", MessageResponse.from(latest, sender, recipient));
             conversation.put("unreadCount", unreadCount);
             conversations.add(conversation);
         }
 
         conversations.sort((a, b) -> {
-            Message lastA = (Message) a.get("lastMessage");
-            Message lastB = (Message) b.get("lastMessage");
-            return lastB.getTimestamp().compareTo(lastA.getTimestamp());
+            MessageResponse lastA = (MessageResponse) a.get("lastMessage");
+            MessageResponse lastB = (MessageResponse) b.get("lastMessage");
+            return lastB.timestamp().compareTo(lastA.timestamp());
         });
 
         return Map.of("conversations", conversations);
@@ -132,8 +151,55 @@ public class MessageService {
     }
 
     @Transactional(readOnly = true)
-    public List<Message> getUnreadMessages(String userEmail) {
-        return messageRepository.findUnreadMessages(normalizeEmail(userEmail));
+    public List<MessageResponse> getUnreadMessages(String userEmail) {
+        String normalizedEmail = normalizeEmail(userEmail);
+        User currentUser = userRepository.findByEmail(normalizedEmail)
+                .filter(User::isActive)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Current user not found"));
+
+        List<Message> unread = messageRepository.findUnreadMessages(normalizedEmail);
+        if (unread.isEmpty()) {
+            return List.of();
+        }
+        Set<String> senderEmails = unread.stream().map(Message::getSenderEmail).collect(Collectors.toSet());
+        Map<String, User> sendersByEmail = userRepository.findByEmailIn(senderEmails).stream()
+                .collect(Collectors.toMap(User::getEmail, Function.identity()));
+
+        return unread.stream()
+                .map(m -> MessageResponse.from(m, sendersByEmail.get(m.getSenderEmail()), currentUser))
+                .toList();
+    }
+
+    private Optional<User> resolveRecipient(MessageRequest request) {
+        if (request.getRecipientId() != null) {
+            return userRepository.findById(request.getRecipientId());
+        }
+        if (request.getRecipientUsername() != null && !request.getRecipientUsername().trim().isEmpty()) {
+            return userRepository.findByUsernameIgnoreCase(request.getRecipientUsername().trim());
+        }
+        if (request.getRecipientEmail() != null && !request.getRecipientEmail().trim().isEmpty()) {
+            return userRepository.findByEmailIgnoreCase(request.getRecipientEmail().trim());
+        }
+        throw new ApiException(HttpStatus.BAD_REQUEST, "Recipient identifier is required");
+    }
+
+    private Optional<User> resolveUserByIdentifier(String identifier) {
+        if (identifier == null || identifier.trim().isEmpty()) {
+            return Optional.empty();
+        }
+        String trimmed = identifier.trim();
+        if (trimmed.contains("@")) {
+            return userRepository.findByEmailIgnoreCase(trimmed);
+        }
+        Optional<User> byUsername = userRepository.findByUsernameIgnoreCase(trimmed);
+        if (byUsername.isPresent()) {
+            return byUsername;
+        }
+        try {
+            return userRepository.findById(Long.valueOf(trimmed));
+        } catch (NumberFormatException ignored) {
+            return Optional.empty();
+        }
     }
 
     private String normalizeEmail(String email) {
